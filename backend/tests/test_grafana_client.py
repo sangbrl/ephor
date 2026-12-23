@@ -22,7 +22,7 @@ def _mock_grafana_transport() -> httpx.MockTransport:
             return httpx.Response(
                 200,
                 json=[
-                    {"uid": "dash-main", "title": "Orders API — Golden Signals", "folderTitle": "Checkout", "tags": ["squad:checkout", "env:prd"]},
+                    {"uid": "dash-main", "title": "Orders API — Golden Signals", "folderTitle": "Checkout", "tags": ["team:checkout", "env:production"]},
                     {"uid": "dash-sub", "title": "Orders API — Detailed View", "folderTitle": "Checkout", "tags": []},
                 ],
             )
@@ -35,7 +35,7 @@ def _mock_grafana_transport() -> httpx.MockTransport:
                         "uid": "dash-main",
                         "title": "Orders API — Golden Signals",
                         "version": 3,
-                        "tags": ["squad:checkout", "env:prd"],
+                        "tags": ["team:checkout", "env:production"],
                         "links": [{"title": "Detailed View", "url": "/d/dash-sub"}],
                     },
                 },
@@ -58,7 +58,7 @@ def _mock_grafana_transport() -> httpx.MockTransport:
                         "provenance": "file",
                         "isPaused": False,
                         "annotations": {"__dashboardUid__": "dash-main", "__panelId__": "2"},
-                        "labels": {"squad": "checkout", "severity": "critical"},
+                        "labels": {"team": "checkout", "severity": "critical"},
                     }
                 ],
             )
@@ -67,7 +67,7 @@ def _mock_grafana_transport() -> httpx.MockTransport:
                 200,
                 json={
                     "receiver": "ephor-default",
-                    "routes": [{"receiver": "ephor-checkout", "object_matchers": [["squad", "=", "checkout"]]}],
+                    "routes": [{"receiver": "ephor-checkout", "object_matchers": [["team", "=", "checkout"]]}],
                 },
             )
         if path == "/api/teams/search":
@@ -84,7 +84,7 @@ def test_grafana_client_live_audit_teams_and_git_drift(tmp_path: Path) -> None:
     # Prepare local Git manifests
     (tmp_path / "dashboards").mkdir()
     (tmp_path / "dashboards" / "orders.json").write_text(
-        json.dumps({"uid": "dash-main", "title": "Orders API — Golden Signals", "tags": ["squad:checkout", "env:prd"], "version": 3}),
+        json.dumps({"uid": "dash-main", "title": "Orders API — Golden Signals", "tags": ["team:checkout", "env:production"], "version": 3}),
         encoding="utf-8",
     )
     (tmp_path / "alerting").mkdir()

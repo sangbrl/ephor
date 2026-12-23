@@ -27,12 +27,12 @@ class GeminiAIProvider(AIProvider):
                 "enabled": True,
                 "simulated": True,
                 "summary": (
-                    f"[Gemini — {model}] Governança atual em {score}/100 com {metrics.get('alerts_total', 0)} alertas "
-                    f"e {metrics.get('dashboards_total', 0)} dashboards auditados."
+                    f"[Gemini — {model}] Current governance score is {score}/100 across {metrics.get('alerts_total', 0)} alert rules "
+                    f"and {metrics.get('dashboards_total', 0)} audited dashboards."
                 ),
                 "highlights": [
-                    "Priorize P1: migração GitOps e vínculo __dashboardUid__/__panelId__.",
-                    "Limpeza de dashboards legados aumenta clareza durante incidentes críticos.",
+                    "Prioritize P1 items: GitOps migration and __dashboardUid__/__panelId__ binding.",
+                    "Archiving legacy dashboards improves clarity during critical incidents.",
                 ],
             }
 

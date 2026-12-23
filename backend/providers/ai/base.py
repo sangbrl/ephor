@@ -29,8 +29,8 @@ class StandbyAIProvider(AIProvider):
             "status": "standby",
             "enabled": False,
             "summary": (
-                "AI Executive Insights está em modo Standby (opcional). "
-                "Configure EPHOR_AI_PROVIDER=ollama (100% local), openai, gemini ou anthropic para ativar."
+                "AI Executive Insights is in Standby mode (optional). "
+                "Set EPHOR_AI_PROVIDER=ollama (100% local), openai, gemini, or anthropic to enable."
             ),
             "highlights": [],
         }

@@ -27,12 +27,12 @@ class AnthropicAIProvider(AIProvider):
                 "enabled": True,
                 "simulated": True,
                 "summary": (
-                    f"[Anthropic — {model}] Score {score}/100. Recomenda-se consolidar "
-                    f"os {metrics.get('subdashboards_total', 0)} sub-dashboards sob herança de tags e fechar lacunas de provenance."
+                    f"[Anthropic — {model}] Score {score}/100. Consolidate "
+                    f"{metrics.get('subdashboards_total', 0)} linked sub-dashboards under parent tag inheritance and close provenance gaps."
                 ),
                 "highlights": [
-                    "Use o linter bloqueante `ephor lint` no CI para evitar regressão do score.",
-                    "Revise alertas pausados em produção para evitar pontos cegos.",
+                    "Run the blocking `ephor lint` check in CI to prevent governance score regression.",
+                    "Review paused alerts in production to eliminate monitoring blind spots.",
                 ],
             }
 

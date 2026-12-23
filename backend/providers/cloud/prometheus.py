@@ -26,9 +26,9 @@ class PrometheusZabbixAuditProvider(CloudAuditProvider):
                     severity="high",
                     category="scrape-coverage",
                     title="4 Kubernetes worker nodes missing cAdvisor saturation alert rules",
-                    recommendation="Generate cAdvisor/K8s batch rules via Ephor PaaS Batch tab.",
+                    recommendation="Generate cAdvisor/K8s rules in bulk via Ephor Alert Packs.",
                     auth_mode="Read-Only Bearer Token",
-                    tags={"env": "prd", "squad": "platform-sre"},
+                    tags={"env": "production", "team": "platform-sre"},
                 ),
                 CloudAuditFinding(
                     provider="prometheus",
@@ -38,16 +38,16 @@ class PrometheusZabbixAuditProvider(CloudAuditProvider):
                     severity="medium",
                     category="zabbix-trigger-hygiene",
                     title="Zabbix trigger 'High Interface Utilization' has no Grafana webhook route",
-                    recommendation="Sync squad route in Ephor Incident Center.",
+                    recommendation="Sync team route in Ephor Incident Center.",
                     auth_mode="Zabbix Read-Only API",
-                    tags={"env": "prd", "squad": "netops-noc"},
+                    tags={"env": "production", "team": "netops"},
                 ),
             ]
             return {
                 "provider": self.provider_name,
                 "auth_mechanism": self.auth_mechanism,
                 "scope": scope,
-                "resources_scanned": 212,
+                "resources_scanned": 84,
                 "compliant_pct": 84.0,
                 "findings": [f.to_dict() for f in findings],
             }

@@ -30,7 +30,7 @@ jobs:
         run: pytest -v
 
       - name: Verify CLI smoke check
-        run: ephor audit --instance prod-core
+        run: ephor audit --instance production
 
   trivy-fs-scan:
     runs-on: ubuntu-latest

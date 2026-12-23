@@ -1,4 +1,4 @@
-"""RBAC, OIDC Team Sync, Bootstrap Admins, and 3-layer Squad isolation."""
+"""RBAC, OIDC Team Sync, Bootstrap Admins, and 3-layer Team isolation."""
 
 from __future__ import annotations
 
@@ -29,12 +29,12 @@ class UserContext:
     def is_editor(self) -> bool:
         return ROLE_ORDER.get(self.role, 0) >= ROLE_ORDER["Editor"]
 
-    def can_manage_squad(self, squad_slug: str) -> bool:
+    def can_manage_team(self, team_slug: str) -> bool:
         if self.is_admin:
             return True
         if not self.is_editor:
             return False
-        return squad_slug in self.teams
+        return team_slug in self.teams
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -213,23 +213,22 @@ class RBACService:
             row["member_count"] = int(count_row["cnt"]) if count_row else 0
         return rows
 
-    def check_git_ownership(self, user: UserContext, manifest_squad: str, target_path: str = "") -> None:
-        """Layer 3 isolation: prevent Editors from overwriting another Squad's Git manifests."""
+    def check_git_ownership(self, user: UserContext, manifest_team: str, target_path: str = "") -> None:
+        """Layer 3 isolation: prevent Editors from overwriting another Team's Git manifests."""
         if user.is_admin:
             return
         if not user.is_editor:
             raise PermissionError("Viewer role cannot create or modify Git manifests.")
-        if manifest_squad and manifest_squad not in user.teams:
+        if manifest_team and manifest_team not in user.teams:
             raise PermissionError(
-                f"User '{user.email}' does not own squad '{manifest_squad}' (Git ownership guardrail)."
+                f"User '{user.email}' does not own team '{manifest_team}' (Git ownership guardrail)."
             )
         if target_path:
             normalized = target_path.replace("\\", "/").lower()
-            if manifest_squad and f"/{manifest_squad.lower()}/" not in f"/{normalized}/":
-                # If path explicitly references another squad, block it
+            if manifest_team and f"/{manifest_team.lower()}/" not in f"/{normalized}/":
                 for team in self.list_teams():
                     slug = team["slug"].lower()
-                    if slug != manifest_squad.lower() and f"/{slug}/" in f"/{normalized}/":
+                    if slug != manifest_team.lower() and f"/{slug}/" in f"/{normalized}/":
                         raise PermissionError(
-                            f"Target path '{target_path}' belongs to another squad '{slug}'."
+                            f"Target path '{target_path}' belongs to another team '{slug}'."
                         )

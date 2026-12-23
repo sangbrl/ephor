@@ -27,13 +27,13 @@ class OpenAIAIProvider(AIProvider):
                 "enabled": True,
                 "simulated": True,
                 "summary": (
-                    f"[OpenAI — {model}] Score de governança em {score}/100. "
-                    f"Foco imediato: GitOps nos dashboards ({metrics.get('dashboards_provisioned_pct', 0)}%) "
-                    f"e vínculo de alertas ({metrics.get('alerts_linked_pct', 0)}%)."
+                    f"[OpenAI — {model}] Governance score at {score}/100. "
+                    f"Immediate focus: GitOps dashboard provisioning ({metrics.get('dashboards_provisioned_pct', 0)}%) "
+                    f"and alert-to-panel binding ({metrics.get('alerts_linked_pct', 0)}%)."
                 ),
                 "highlights": [
-                    "Adote remediação em lote via PR para reduzir drift operacional.",
-                    "Padronize tags obrigatórias nos dashboards principais e herança em sub-dashboards.",
+                    "Use batch remediation PRs to eliminate operational drift.",
+                    "Enforce required tags on primary dashboards and tag inheritance on sub-dashboards.",
                 ],
             }
 

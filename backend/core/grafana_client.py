@@ -102,7 +102,7 @@ class GrafanaClient:
             return dict(resp.json() or {})
 
     def fetch_teams(self) -> list[dict[str, Any]]:
-        """Fetch Grafana Teams for dynamic Squad Route Catalog synchronization."""
+        """Fetch Grafana Teams for dynamic Team Route Catalog synchronization."""
         with self._client() as client:
             resp = client.get("/api/teams/search", params={"perpage": 200})
             resp.raise_for_status()

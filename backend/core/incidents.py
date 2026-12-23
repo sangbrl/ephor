@@ -1,4 +1,4 @@
-"""Incident Center: async webhook processing, deduplication, anti-storm cooldown, Squad route catalog, 1-click ticketing."""
+"""Incident Center: async webhook processing, deduplication, anti-storm cooldown, Team route catalog, 1-click ticketing."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from backend.core.security import SecurityError, sanitize_identifier, validate_w
 
 
 def compute_route_status(route: dict[str, Any]) -> tuple[str, list[str]]:
-    """Classify a squad route as Pendente / Parcial / Completa and list missing channels."""
+    """Classify a team route as Pending / Partial / Complete and list missing channels."""
     channels = {
         "slack_webhook": "Slack",
         "teams_webhook": "Teams",
@@ -30,10 +30,10 @@ def compute_route_status(route: dict[str, Any]) -> tuple[str, list[str]]:
     has_ticket = bool(str(route.get("ticketing_project") or "").strip())
 
     if not configured:
-        return "Pendente", missing
+        return "Pending", missing
     if has_notify and has_ticket:
-        return "Completa", missing
-    return "Parcial", missing
+        return "Complete", missing
+    return "Partial", missing
 
 
 def _parse_iso(ts: str | None) -> datetime | None:
@@ -49,7 +49,7 @@ def _parse_iso(ts: str | None) -> datetime | None:
 
 
 class IncidentService:
-    """Manages Squad notification routes, deduplicated alert events, anti-storm cooldown, and ticketing."""
+    """Manages Team notification routes, deduplicated alert events, anti-storm cooldown, and ticketing."""
 
     def __init__(self, db: Database, default_cooldown_seconds: int = 300) -> None:
         self.db = db
@@ -59,8 +59,8 @@ class IncidentService:
         self,
         *,
         instance_id: str,
-        squad_slug: str,
-        squad_name: str,
+        team_slug: str,
+        team_name: str,
         slack_webhook: str = "",
         teams_webhook: str = "",
         telegram_chat_id: str = "",
@@ -70,7 +70,7 @@ class IncidentService:
         updated_by: str = "system",
     ) -> dict[str, Any]:
         clean_instance = sanitize_identifier(instance_id, "instance_id")
-        clean_slug = sanitize_identifier(squad_slug, "squad_slug").lower()
+        clean_slug = sanitize_identifier(team_slug, "team_slug").lower()
 
         # Anti-SSRF validation on all configured outbound webhook URLs
         for field_val in (slack_webhook, teams_webhook, discord_webhook):
@@ -79,7 +79,7 @@ class IncidentService:
 
         now = utcnow_iso()
         existing = self.db.fetchone(
-            "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
+            "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
             (clean_instance, clean_slug),
         )
         if existing:
@@ -87,13 +87,13 @@ class IncidentService:
             self.db.execute(
                 """
                 UPDATE ephor_alert_routes
-                SET squad_name = %s, slack_webhook = %s, teams_webhook = %s,
+                SET team_name = %s, slack_webhook = %s, teams_webhook = %s,
                     telegram_chat_id = %s, discord_webhook = %s, ticketing_project = %s,
                     cooldown_seconds = %s, updated_by = %s, updated_at = %s
                 WHERE id = %s
                 """,
                 (
-                    squad_name.strip() or clean_slug,
+                    team_name.strip() or clean_slug,
                     slack_webhook.strip(),
                     teams_webhook.strip(),
                     telegram_chat_id.strip(),
@@ -110,7 +110,7 @@ class IncidentService:
             self.db.execute(
                 """
                 INSERT INTO ephor_alert_routes
-                    (id, instance_id, squad_slug, squad_name, slack_webhook, teams_webhook,
+                    (id, instance_id, team_slug, team_name, slack_webhook, teams_webhook,
                      telegram_chat_id, discord_webhook, ticketing_project, cooldown_seconds,
                      updated_by, updated_at)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
@@ -119,7 +119,7 @@ class IncidentService:
                     route_id,
                     clean_instance,
                     clean_slug,
-                    squad_name.strip() or clean_slug,
+                    team_name.strip() or clean_slug,
                     slack_webhook.strip(),
                     teams_webhook.strip(),
                     telegram_chat_id.strip(),
@@ -141,11 +141,11 @@ class IncidentService:
     def list_routes(self, instance_id: str = "") -> list[dict[str, Any]]:
         if instance_id:
             rows = self.db.fetchall(
-                "SELECT * FROM ephor_alert_routes WHERE instance_id = %s ORDER BY squad_name",
+                "SELECT * FROM ephor_alert_routes WHERE instance_id = %s ORDER BY team_name",
                 (instance_id,),
             )
         else:
-            rows = self.db.fetchall("SELECT * FROM ephor_alert_routes ORDER BY instance_id, squad_name")
+            rows = self.db.fetchall("SELECT * FROM ephor_alert_routes ORDER BY instance_id, team_name")
 
         result: list[dict[str, Any]] = []
         for row in rows:
@@ -165,7 +165,6 @@ class IncidentService:
         """Process Grafana Unified Alerting webhook payload with deduplication and anti-storm cooldown."""
         alerts = payload.get("alerts")
         if not isinstance(alerts, list) or not alerts:
-            # Support simplified single-alert payloads
             alerts = [payload]
 
         processed: list[dict[str, Any]] = []
@@ -185,7 +184,7 @@ class IncidentService:
                 or payload.get("title")
                 or "Grafana Alert"
             )
-            squad_slug = str(labels.get("squad") or "platform-sre").strip().lower()
+            team_slug = str(labels.get("team") or "platform-sre").strip().lower()
             severity = str(labels.get("severity") or "warning").strip().lower()
             summary = str(annotations.get("summary") or annotations.get("description") or alert_name)
             dash_uid = str(annotations.get("__dashboardUid__") or "")
@@ -196,12 +195,12 @@ class IncidentService:
 
             fingerprint = str(item.get("fingerprint") or "").strip()
             if not fingerprint:
-                fp_seed = f"{instance_id}:{squad_slug}:{alert_name}:{sorted(labels.items())}"
+                fp_seed = f"{instance_id}:{team_slug}:{alert_name}:{sorted(labels.items())}"
                 fingerprint = hashlib.sha256(fp_seed.encode("utf-8")).hexdigest()[:16]
 
             route = self.db.fetchone(
-                "SELECT * FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
-                (instance_id, squad_slug),
+                "SELECT * FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
+                (instance_id, team_slug),
             )
             cooldown = int(route["cooldown_seconds"]) if route else self.default_cooldown_seconds
 
@@ -250,7 +249,6 @@ class IncidentService:
                     )
                     continue
 
-                # Cooldown elapsed: update last_seen_at and re-notify
                 self.db.execute(
                     "UPDATE ephor_alert_events SET last_seen_at = %s WHERE id = %s",
                     (now_iso, existing["id"]),
@@ -273,7 +271,7 @@ class IncidentService:
                 self.db.execute(
                     """
                     INSERT INTO ephor_alert_events
-                        (id, fingerprint, instance_id, squad_slug, alert_name, severity, status,
+                        (id, fingerprint, instance_id, team_slug, alert_name, severity, status,
                          summary, dashboard_uid, panel_id, labels_json, annotations_json,
                          notified_channels_json, suppressed_count, ticket_id, ticket_url,
                          first_seen_at, last_seen_at, resolved_at)
@@ -283,7 +281,7 @@ class IncidentService:
                         event_id,
                         fingerprint,
                         instance_id,
-                        squad_slug,
+                        team_slug,
                         alert_name,
                         severity,
                         status,
@@ -302,7 +300,7 @@ class IncidentService:
                     notifier.send(
                         title=f"[{severity.upper()}] {alert_name}",
                         message=summary,
-                        metadata={"instance_id": instance_id, "squad": squad_slug, "fingerprint": fingerprint},
+                        metadata={"instance_id": instance_id, "team": team_slug, "fingerprint": fingerprint},
                     )
                     notified += 1
                 action = "created"
@@ -366,8 +364,8 @@ class IncidentService:
             )
 
         route = self.db.fetchone(
-            "SELECT ticketing_project FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
-            (event["instance_id"], event["squad_slug"]),
+            "SELECT ticketing_project FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
+            (event["instance_id"], event["team_slug"]),
         )
         project_key = (route["ticketing_project"] if route and route.get("ticketing_project") else "OPS")
 
@@ -377,11 +375,11 @@ class IncidentService:
             description=(
                 f"Opened from Ephor Incident Center by {actor_email}.\n"
                 f"Instance: {event['instance_id']}\n"
-                f"Squad: {event['squad_slug']}\n"
+                f"Team: {event['team_slug']}\n"
                 f"Fingerprint: {event['fingerprint']}\n"
                 f"Summary: {event['summary']}"
             ),
-            labels=[event["squad_slug"], event["severity"], "ephor-incident"],
+            labels=[event["team_slug"], event["severity"], "ephor-incident"],
         )
 
         self.db.execute(

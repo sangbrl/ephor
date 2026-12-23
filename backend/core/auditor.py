@@ -10,7 +10,7 @@ from fpdf import FPDF
 
 from backend.core.db import Database, dumps_json, loads_json, utcnow_iso
 
-LEGACY_TITLE_RE = re.compile(r"\b(old|copy|teste|test|backup|tmp|temp|deprecated)\b", re.IGNORECASE)
+LEGACY_TITLE_RE = re.compile(r"\b(old|copy|test|backup|tmp|temp|draft|deprecated)\b", re.IGNORECASE)
 SUBDASH_TITLE_RE = re.compile(r"(drill[- ]?down|detailed view|detail|sub[- ]?dash|breakdown)", re.IGNORECASE)
 
 
@@ -137,7 +137,7 @@ def evaluate_governance(
                     "severity": "medium",
                     "issue": f"Dashboard in '{folder}' has fewer than 2 governance tags.",
                     "recommended_action": "add-governance-tags",
-                    "patch": {"add_tags": ["managed-by:ephor", "squad:platform-sre"]},
+                    "patch": {"add_tags": ["managed-by:ephor", "team:platform-sre"]},
                 }
             )
 
@@ -150,7 +150,7 @@ def evaluate_governance(
                     "title": title,
                     "category": "legacy-cleanup",
                     "severity": "high",
-                    "issue": "Dashboard title matches legacy/orphan pattern (Old/Copy/Teste/Backup).",
+                    "issue": "Dashboard title matches legacy/orphan pattern (Old/Copy/Test/Backup/Draft).",
                     "recommended_action": "archive-or-remove-legacy",
                     "patch": {"archive": True},
                 }
@@ -197,14 +197,14 @@ def evaluate_governance(
         action_plan.append(
             {
                 "priority": "P1",
-                "title": f"Migrar {unprov_dash_count} dashboards manuais para Observability as Code (GitOps)",
-                "impact": f"Alto (+{min(25, round((1 - dash_prov_ratio) * 25))} pontos no Score de Governança)",
+                "title": f"Migrate {unprov_dash_count} manually created dashboards to Observability as Code (GitOps)",
+                "impact": f"High (+{min(25, round((1 - dash_prov_ratio) * 25))} Governance Score points)",
                 "steps": [
-                    "Selecionar os dashboards sem provenance na tabela de auditoria (+ Incluir no PR).",
-                    "Revisar o manifesto gerado em remediation/<instância>/unprovisioned-gitops.yaml.",
-                    "Aprovar o Pull Request para habilitar provisioning declarativo (schemaVersion 42).",
+                    "Select unprovisioned dashboards in the audit findings table (+ Include in PR).",
+                    "Review the generated manifest under remediation/<instance>/unprovisioned-gitops.yaml.",
+                    "Merge the Pull Request to enable declarative provisioning (schemaVersion 42).",
                 ],
-                "expected_result": "100% dos dashboards versionados em Git, eliminando alterações manuais não rastreadas.",
+                "expected_result": "100% of dashboards version-controlled in Git, eliminating untracked UI edits.",
             }
         )
 
@@ -213,14 +213,14 @@ def evaluate_governance(
         action_plan.append(
             {
                 "priority": "P1",
-                "title": f"Vincular {unlinked_count} regras de alerta a dashboards e painéis (__dashboardUid__)",
-                "impact": f"Alto (+{min(15, round((1 - alert_link_ratio) * 15))} pontos no Score; reduz MTTR em incidentes)",
+                "title": f"Bind {unlinked_count} alert rules to dashboards and panels (__dashboardUid__)",
+                "impact": f"High (+{min(15, round((1 - alert_link_ratio) * 15))} points; reduces incident MTTR)",
                 "steps": [
-                    "Filtrar regras de alerta sem __dashboardUid__ na auditoria.",
-                    "Associar cada regra ao painel correspondente usando os Alert Packs ou remediação em lote.",
-                    "Validar com `ephor lint` antes do merge.",
+                    "Filter alert rules missing __dashboardUid__ in the audit findings.",
+                    "Link each rule to its diagnostic panel via Alert Packs or batch remediation.",
+                    "Validate manifests with `ephor lint` in CI before merge.",
                 ],
-                "expected_result": "Todo incidente disparado no Grafana abre diretamente no gráfico de diagnóstico exato.",
+                "expected_result": "Every firing alert links directly to the exact diagnostic chart in Grafana.",
             }
         )
 
@@ -228,14 +228,14 @@ def evaluate_governance(
         action_plan.append(
             {
                 "priority": "P2",
-                "title": f"Arquivar ou remover {len(legacy_dashes)} dashboards legados (Old/Copy/Teste)",
-                "impact": f"Médio (+{min(10, round((len(legacy_dashes) / max(total_dashes, 1)) * 10))} pontos; reduz ruído operacional)",
+                "title": f"Archive or remove {len(legacy_dashes)} legacy dashboards (Old/Copy/Test/Backup)",
+                "impact": f"Medium (+{min(10, round((len(legacy_dashes) / max(total_dashes, 1)) * 10))} points; reduces operational noise)",
                 "steps": [
-                    "Inspecionar dashboards marcados como legacy-cleanup.",
-                    "Confirmar ausência de acessos nos últimos 30 dias.",
-                    "Gerar PR de arquivamento em lote pelo Ephor.",
+                    "Review dashboards flagged under legacy-cleanup.",
+                    "Confirm zero active views over the past 30 days.",
+                    "Open a batch archive Pull Request from Ephor.",
                 ],
-                "expected_result": "Catálogo de dashboards limpo e confiável para times de SRE e NOC.",
+                "expected_result": "Clean, trustworthy dashboard catalog for SRE and on-call engineers.",
             }
         )
 
@@ -244,13 +244,13 @@ def evaluate_governance(
         action_plan.append(
             {
                 "priority": "P3",
-                "title": f"Herdar tags do dashboard pai em {len(sub_without_tags)} sub-dashboards (Drill-down)",
-                "impact": "Médio (melhora rastreabilidade por Squad sem penalizar sub-dashboards detalhados)",
+                "title": f"Inherit parent tags on {len(sub_without_tags)} linked sub-dashboards (Drill-down)",
+                "impact": "Medium (improves team ownership traceability without penalizing drill-down views)",
                 "steps": [
-                    "Revisar a árvore pai → sub-dashboard detectada automaticamente.",
-                    "Aplicar ação 'inherit-parent-tags' via PR de remediação.",
+                    "Review the automatically detected parent -> sub-dashboard hierarchy.",
+                    "Apply the 'inherit-parent-tags' remediation via Pull Request.",
                 ],
-                "expected_result": "Sub-dashboards herdam squad/env automaticamente do painel pai.",
+                "expected_result": "Sub-dashboards automatically inherit team and environment tags from their parent.",
             }
         )
 
@@ -381,11 +381,11 @@ def generate_audit_pdf(report: dict[str, Any], instance_name: str = "") -> bytes
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_xy(14, 8)
-    pdf.cell(0, 8, _latin1_safe("EPHOR - Relatorio Executivo de Governanca Grafana"))
+    pdf.cell(0, 8, _latin1_safe("EPHOR - Grafana Governance Executive Report"))
     pdf.set_font("Helvetica", "", 10)
     pdf.set_xy(14, 18)
     label = instance_name or report.get("instance_id", "default")
-    pdf.cell(0, 6, _latin1_safe(f"Instancia: {label}   |   Gerado em: {utcnow_iso()[:19]} UTC"))
+    pdf.cell(0, 6, _latin1_safe(f"Instance: {label}   |   Generated: {utcnow_iso()[:19]} UTC"))
 
     # Score summary box
     pdf.set_text_color(15, 23, 42)
@@ -393,14 +393,14 @@ def generate_audit_pdf(report: dict[str, Any], instance_name: str = "") -> bytes
     score = report.get("score", 0)
     metrics = report.get("metrics", {})
     pdf.set_font("Helvetica", "B", 14)
-    pdf.cell(0, 8, _latin1_safe(f"Score Imparcial de Governanca: {score} / 100"), ln=1)
+    pdf.cell(0, 8, _latin1_safe(f"Governance Score: {score} / 100"), ln=1)
 
     pdf.set_font("Helvetica", "", 10)
     summary_lines = [
-        f"Dashboards Totais: {metrics.get('dashboards_total', 0)} (Principais: {metrics.get('primary_dashboards', 0)}, Sub-dashboards: {metrics.get('subdashboards_total', 0)})",
-        f"Dashboards Provisionados (GitOps): {metrics.get('dashboards_provisioned', 0)} ({metrics.get('dashboards_provisioned_pct', 0)}%)",
-        f"Regras de Alerta: {metrics.get('alerts_total', 0)} (Vinculadas a Painel: {metrics.get('alerts_linked_pct', 0)}%, Pausadas: {metrics.get('alerts_paused', 0)})",
-        f"Nos de Notification Policies: {metrics.get('notification_policy_nodes', 0)}   |   Achados Totais: {report.get('findings_count', 0)}",
+        f"Total Dashboards: {metrics.get('dashboards_total', 0)} (Primary: {metrics.get('primary_dashboards', 0)}, Sub-dashboards: {metrics.get('subdashboards_total', 0)})",
+        f"GitOps Provisioned Dashboards: {metrics.get('dashboards_provisioned', 0)} ({metrics.get('dashboards_provisioned_pct', 0)}%)",
+        f"Alert Rules: {metrics.get('alerts_total', 0)} (Panel-linked: {metrics.get('alerts_linked_pct', 0)}%, Paused: {metrics.get('alerts_paused', 0)})",
+        f"Notification Policy Nodes: {metrics.get('notification_policy_nodes', 0)}   |   Total Findings: {report.get('findings_count', 0)}",
     ]
     for line in summary_lines:
         pdf.set_x(14)
@@ -410,7 +410,7 @@ def generate_audit_pdf(report: dict[str, Any], instance_name: str = "") -> bytes
     pdf.ln(4)
     pdf.set_x(14)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 7, _latin1_safe("Composicao do Score (Campos Nativos Grafana)"), ln=1)
+    pdf.cell(0, 7, _latin1_safe("Score Breakdown (Native Grafana API Fields)"), ln=1)
     pdf.set_font("Helvetica", "", 9.5)
     for item in report.get("score_breakdown", []):
         pdf.set_x(14)
@@ -421,19 +421,19 @@ def generate_audit_pdf(report: dict[str, Any], instance_name: str = "") -> bytes
     pdf.ln(5)
     pdf.set_x(14)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 7, _latin1_safe("Plano de Acao Priorizado"), ln=1)
+    pdf.cell(0, 7, _latin1_safe("Prioritized Action Plan"), ln=1)
     for action in report.get("action_plan", []):
         pdf.set_x(14)
         pdf.set_font("Helvetica", "B", 10)
         pdf.multi_cell(182, 5.5, _latin1_safe(f"[{action['priority']}] {action['title']}"))
         pdf.set_x(16)
         pdf.set_font("Helvetica", "", 9)
-        pdf.multi_cell(180, 5, _latin1_safe(f"Impacto: {action['impact']}"))
+        pdf.multi_cell(180, 5, _latin1_safe(f"Impact: {action['impact']}"))
         for idx, step in enumerate(action.get("steps", []), start=1):
             pdf.set_x(18)
             pdf.multi_cell(178, 4.8, _latin1_safe(f"{idx}. {step}"))
         pdf.set_x(16)
-        pdf.multi_cell(180, 5, _latin1_safe(f"Resultado Esperado: {action['expected_result']}"))
+        pdf.multi_cell(180, 5, _latin1_safe(f"Expected Result: {action['expected_result']}"))
         pdf.ln(2)
 
     return bytes(pdf.output())

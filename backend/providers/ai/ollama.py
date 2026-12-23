@@ -26,14 +26,14 @@ class OllamaAIProvider(AIProvider):
                 "status": "active",
                 "enabled": True,
                 "summary": (
-                    f"[Ollama Local — {model}] Score atual {score}/100. Priorize migrar os "
-                    f"{metrics.get('dashboards_total', 0) - metrics.get('dashboards_provisioned', 0)} dashboards manuais "
-                    f"e vincular alertas sem __dashboardUid__ para elevar o score acima de 85."
+                    f"[Ollama Local — {model}] Current governance score: {score}/100. Prioritize migrating "
+                    f"{metrics.get('dashboards_total', 0) - metrics.get('dashboards_provisioned', 0)} manual dashboards "
+                    f"to GitOps and linking alert rules via __dashboardUid__ to raise the score above 85."
                 ),
                 "highlights": [
-                    f"Cobertura GitOps de dashboards em {metrics.get('dashboards_provisioned_pct', 0)}%.",
-                    f"{metrics.get('dashboards_legacy', 0)} dashboards legados identificados para arquivamento seguro.",
-                    "Execução 100% local sem envio de dados para APIs externas.",
+                    f"Dashboard GitOps coverage is at {metrics.get('dashboards_provisioned_pct', 0)}%.",
+                    f"{metrics.get('dashboards_legacy', 0)} legacy dashboards flagged for safe archiving.",
+                    "100% local inference with zero data sent to external APIs.",
                 ],
             }
 

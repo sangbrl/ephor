@@ -16,7 +16,7 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 class InstanceBranding:
     primary_color: str = "#2563eb"
     accent_color: str = "#0ea5e9"
-    badge: str = "PRD"
+    badge: str = "PROD"
     logo_text: str = "GRAFANA"
 
 
@@ -24,7 +24,7 @@ class InstanceBranding:
 class GrafanaInstance:
     id: str
     name: str
-    environment: str = "PRD"
+    environment: str = "production"
     url: str = "https://grafana.example.com"
     api_token_env: str = "GRAFANA_API_TOKEN"
     default_folder: str = "General"
@@ -32,7 +32,7 @@ class GrafanaInstance:
     git_branch: str = "main"
     branding: InstanceBranding = field(default_factory=InstanceBranding)
     allowed_datasources: list[str] = field(default_factory=list)
-    required_tags: list[str] = field(default_factory=lambda: ["squad", "env", "managed-by:ephor"])
+    required_tags: list[str] = field(default_factory=lambda: ["team", "env", "managed-by:ephor"])
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,24 +111,25 @@ def load_instances(instances_file: str = "") -> list[GrafanaInstance]:
             break
 
     if selected is None:
-        return [GrafanaInstance(id="prod-core", name="Default Production")]
+        return [GrafanaInstance(id="production", name="Default Production")]
 
     raw = yaml.safe_load(selected.read_text(encoding="utf-8")) or {}
     items = raw.get("instances", [])
     result: list[GrafanaInstance] = []
     for item in items:
+        env = str(item.get("environment", "production")).strip().lower()
         branding_raw = item.get("branding") or {}
         branding = InstanceBranding(
             primary_color=branding_raw.get("primary_color", "#2563eb"),
             accent_color=branding_raw.get("accent_color", "#0ea5e9"),
-            badge=branding_raw.get("badge", item.get("environment", "PRD")),
+            badge=branding_raw.get("badge", env.upper()),
             logo_text=branding_raw.get("logo_text", item.get("id", "GRAFANA").upper()),
         )
         result.append(
             GrafanaInstance(
                 id=str(item["id"]),
                 name=str(item.get("name", item["id"])),
-                environment=str(item.get("environment", "PRD")).upper(),
+                environment=env,
                 url=str(item.get("url", "https://grafana.example.com")),
                 api_token_env=str(item.get("api_token_env", "GRAFANA_API_TOKEN")),
                 default_folder=str(item.get("default_folder", "General")),
@@ -136,7 +137,7 @@ def load_instances(instances_file: str = "") -> list[GrafanaInstance]:
                 git_branch=str(item.get("git_branch", "main")),
                 branding=branding,
                 allowed_datasources=list(item.get("allowed_datasources") or []),
-                required_tags=list(item.get("required_tags") or ["squad", "env", "managed-by:ephor"]),
+                required_tags=list(item.get("required_tags") or ["team", "env", "managed-by:ephor"]),
             )
         )
     return result

@@ -38,7 +38,11 @@ from backend.core.grafana_client import GrafanaClient
 from backend.core.incidents import IncidentService
 from backend.core.packs import get_alert_pack, list_alert_packs
 from backend.core.rbac import RBACService, UserContext
-from backend.core.renderer import render_paas_batch, render_remediation_manifest, render_solution
+from backend.core.renderer import (
+    render_alert_pack_batch,
+    render_remediation_manifest,
+    render_service,
+)
 from backend.core.security import (
     SecurityError,
     escape_html,
@@ -47,7 +51,7 @@ from backend.core.security import (
     validate_zip_upload,
     verify_webhook_signature,
 )
-from backend.core.validator import lint_solution_spec
+from backend.core.validator import lint_service_spec
 from backend.demo.generator import generate_demo_grafana_state, seed_demo_database
 from backend.providers.registry import (
     get_ai_provider,
@@ -59,14 +63,14 @@ from backend.providers.registry import (
 )
 
 
-class SolutionRequest(BaseModel):
-    instance_id: str = "prod-core"
+class ServiceManifestRequest(BaseModel):
+    instance_id: str = "production"
     yaml_content: str = Field(..., min_length=1)
     git_provider: str | None = None
 
 
-class PaasBatchRequest(BaseModel):
-    instance_id: str = "prod-core"
+class AlertPackBatchRequest(BaseModel):
+    instance_id: str = "production"
     pack_id: str
     inventory_yaml: str = Field(..., min_length=1)
     threshold_overrides: dict[str, float] = Field(default_factory=dict)
@@ -74,7 +78,7 @@ class PaasBatchRequest(BaseModel):
 
 
 class RouteUpsertRequest(BaseModel):
-    squad_name: str = ""
+    team_name: str = ""
     slack_webhook: str = ""
     teams_webhook: str = ""
     telegram_chat_id: str = ""
@@ -129,7 +133,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
 
-    # Expose internals on app.state for tests & extensions
     app.state.settings = cfg
     app.state.db = db
     app.state.rbac = rbac
@@ -250,7 +253,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"instances": [i.to_dict() for i in instances_by_id.values()]}
 
     # ------------------------------------------------------------------
-    # Tab 1: Solutions (Onboarding OaC)
+    # Tab 1: Service Onboarding (Observability as Code)
     # ------------------------------------------------------------------
     def _parse_yaml_or_400(raw_yaml: str) -> dict[str, Any]:
         try:
@@ -261,49 +264,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="YAML manifest must be a mapping/object.")
         return parsed
 
-    @app.post("/api/solutions/lint")
-    def api_solutions_lint(
-        req: SolutionRequest,
+    @app.post("/api/services/lint")
+    def api_services_lint(
+        req: ServiceManifestRequest,
         user: UserContext = Depends(get_current_user),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(req.instance_id)
         spec = _parse_yaml_or_400(req.yaml_content)
-        return lint_solution_spec(spec, inst)
+        return lint_service_spec(spec, inst)
 
-    @app.post("/api/solutions/render")
-    def api_solutions_render(
-        req: SolutionRequest,
+    @app.post("/api/services/render")
+    def api_services_render(
+        req: ServiceManifestRequest,
         user: UserContext = Depends(get_current_user),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(req.instance_id)
         spec = _parse_yaml_or_400(req.yaml_content)
-        lint = lint_solution_spec(spec, inst)
-        rendered = render_solution(spec, inst)
+        lint = lint_service_spec(spec, inst)
+        rendered = render_service(spec, inst)
         return {"lint": lint, "rendered": rendered}
 
-    @app.post("/api/solutions/pr")
-    def api_solutions_pr(
-        req: SolutionRequest,
+    @app.post("/api/services/pr")
+    def api_services_pr(
+        req: ServiceManifestRequest,
         user: UserContext = Depends(require_editor),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(req.instance_id)
         spec = _parse_yaml_or_400(req.yaml_content)
-        lint = lint_solution_spec(spec, inst)
+        lint = lint_service_spec(spec, inst)
         if not lint["valid"]:
             raise HTTPException(
                 status_code=422,
                 detail={"message": "Blocking governance lint errors detected.", "lint": lint},
             )
 
-        squad = str(spec.get("squad", "")).strip().lower()
+        team = str(spec.get("team", "")).strip().lower()
         try:
-            rbac.check_git_ownership(user, squad)
+            rbac.check_git_ownership(user, team)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=escape_html(str(exc))) from exc
 
-        rendered = render_solution(spec, inst)
+        rendered = render_service(spec, inst)
         git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
-        branch = f"ephor/{squad}/{spec['service']}-{uuid.uuid4().hex[:6]}"
+        branch = f"ephor/{team}/{spec['service']}-{uuid.uuid4().hex[:6]}"
         pr = git.create_pull_request(
             repo=inst.git_repo,
             base_branch=inst.git_branch,
@@ -312,9 +315,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             description=(
                 f"Automated Observability as Code onboarding by Ephor.\n"
                 f"- Instance: `{inst.id}` ({inst.environment})\n"
-                f"- Squad: `{squad}`\n"
+                f"- Team: `{team}`\n"
                 f"- Dashboard UID: `{rendered['dashboard_uid']}` (schemaVersion 42)\n"
-                f"- Alert Rules: {rendered['rules_count']} (isPaused={rendered['is_hmg_paused']})"
+                f"- Alert Rules: {rendered['rules_count']} (isPaused={rendered['alerts_paused_by_env']})"
             ),
             files=rendered["files"],
         )
@@ -322,16 +325,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audit_log.record(
             actor_email=user.email,
             actor_role=user.role,
-            action="solution.pr_opened",
+            action="service.pr_opened",
             resource_type="pull_request",
             resource_id=f"PR#{pr.pr_number}",
             instance_id=inst.id,
-            details={"service": spec["service"], "squad": squad, "pr_url": pr.pr_url},
+            details={"service": spec["service"], "team": team, "pr_url": pr.pr_url},
         )
         return {"pull_request": pr.to_dict(), "rendered": rendered, "lint": lint}
 
-    @app.post("/api/solutions/upload-zip")
-    async def api_solutions_upload_zip(
+    @app.post("/api/services/upload-zip")
+    async def api_services_upload_zip(
         file: UploadFile = File(...),
         user: UserContext = Depends(require_editor),
     ) -> dict[str, Any]:
@@ -347,15 +350,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     # ------------------------------------------------------------------
-    # Tab 2: PaaS & Infrastructure Batches
+    # Tab 2: Alert Packs & Bulk Provisioning
     # ------------------------------------------------------------------
     @app.get("/api/packs")
     def api_list_packs(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
         return {"packs": list_alert_packs()}
 
-    @app.post("/api/paas/render")
-    def api_paas_render(
-        req: PaasBatchRequest,
+    @app.post("/api/packs/render")
+    def api_packs_render(
+        req: AlertPackBatchRequest,
         user: UserContext = Depends(get_current_user),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(req.instance_id)
@@ -363,11 +366,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not pack:
             raise HTTPException(status_code=404, detail=f"Alert pack '{escape_html(req.pack_id)}' not found.")
         inventory = _parse_yaml_or_400(req.inventory_yaml)
-        return render_paas_batch(inventory, pack, inst, req.threshold_overrides)
+        return render_alert_pack_batch(inventory, pack, inst, req.threshold_overrides)
 
-    @app.post("/api/paas/pr")
-    def api_paas_pr(
-        req: PaasBatchRequest,
+    @app.post("/api/packs/pr")
+    def api_packs_pr(
+        req: AlertPackBatchRequest,
         user: UserContext = Depends(require_editor),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(req.instance_id)
@@ -375,20 +378,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not pack:
             raise HTTPException(status_code=404, detail=f"Alert pack '{escape_html(req.pack_id)}' not found.")
         inventory = _parse_yaml_or_400(req.inventory_yaml)
-        squad = str(inventory.get("squad", "platform-sre")).strip().lower()
+        team = str(inventory.get("team", "platform-sre")).strip().lower()
         try:
-            rbac.check_git_ownership(user, squad)
+            rbac.check_git_ownership(user, team)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=escape_html(str(exc))) from exc
 
-        rendered = render_paas_batch(inventory, pack, inst, req.threshold_overrides)
+        rendered = render_alert_pack_batch(inventory, pack, inst, req.threshold_overrides)
         git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
-        branch = f"ephor/paas/{squad}/{pack['id']}-{uuid.uuid4().hex[:6]}"
+        branch = f"ephor/packs/{team}/{pack['id']}-{uuid.uuid4().hex[:6]}"
         pr = git.create_pull_request(
             repo=inst.git_repo,
             base_branch=inst.git_branch,
             branch_name=branch,
-            title=f"feat(paas): batch {rendered['rules_count']} rules ({pack['id']} / {squad})",
+            title=f"feat(packs): provision {rendered['rules_count']} rules ({pack['id']} / {team})",
             description=(
                 f"Generated {rendered['rules_count']} alert rules across {rendered['targets_count']} targets "
                 f"using Ephor Alert Pack `{pack['id']}`."
@@ -399,16 +402,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audit_log.record(
             actor_email=user.email,
             actor_role=user.role,
-            action="paas.batch_pr_opened",
+            action="packs.batch_pr_opened",
             resource_type="pull_request",
             resource_id=f"PR#{pr.pr_number}",
             instance_id=inst.id,
-            details={"pack_id": pack["id"], "squad": squad, "rules_count": rendered["rules_count"]},
+            details={"pack_id": pack["id"], "team": team, "rules_count": rendered["rules_count"]},
         )
         return {"pull_request": pr.to_dict(), "batch": rendered}
 
     # ------------------------------------------------------------------
-    # Tab 3: Incident Center & Squad Routes
+    # Tab 3: Incident Center & Team Routing
     # ------------------------------------------------------------------
     @app.post("/api/webhooks/grafana/{instance_id}", status_code=202)
     async def api_grafana_webhook(
@@ -499,31 +502,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         routes = incidents.list_routes(instance_id=instance_id)
         summary = {
             "total": len(routes),
-            "completa": sum(1 for r in routes if r["status"] == "Completa"),
-            "parcial": sum(1 for r in routes if r["status"] == "Parcial"),
-            "pendente": sum(1 for r in routes if r["status"] == "Pendente"),
+            "complete": sum(1 for r in routes if r["status"] == "Complete"),
+            "partial": sum(1 for r in routes if r["status"] == "Partial"),
+            "pending": sum(1 for r in routes if r["status"] == "Pending"),
         }
         return {"routes": routes, "summary": summary}
 
-    @app.put("/api/routes/{instance_id}/{squad_slug}")
+    @app.put("/api/routes/{instance_id}/{team_slug}")
     def api_upsert_route(
         instance_id: str,
-        squad_slug: str,
+        team_slug: str,
         req: RouteUpsertRequest,
         user: UserContext = Depends(require_editor),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(instance_id)
-        clean_slug = sanitize_identifier(squad_slug, "squad_slug").lower()
-        if not user.can_manage_squad(clean_slug):
+        clean_slug = sanitize_identifier(team_slug, "team_slug").lower()
+        if not user.can_manage_team(clean_slug):
             raise HTTPException(
                 status_code=403,
-                detail=f"You do not have permission to edit route for squad '{escape_html(clean_slug)}'.",
+                detail=f"You do not have permission to edit route for team '{escape_html(clean_slug)}'.",
             )
         try:
             route = incidents.upsert_route(
                 instance_id=inst.id,
-                squad_slug=clean_slug,
-                squad_name=req.squad_name or clean_slug,
+                team_slug=clean_slug,
+                team_name=req.team_name or clean_slug,
                 slack_webhook=req.slack_webhook,
                 teams_webhook=req.teams_webhook,
                 telegram_chat_id=req.telegram_chat_id,
@@ -551,7 +554,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         instance_id: str,
         admin: UserContext = Depends(require_admin),
     ) -> dict[str, Any]:
-        """Sync real Grafana Teams into the Squad Route Catalog (or demo teams in DEMO_MODE)."""
+        """Sync real Grafana Teams into the Team Route Catalog (or demo teams in DEMO_MODE)."""
         inst = get_instance_or_404(instance_id)
         if cfg.demo_mode:
             synced = rbac.list_teams()
@@ -567,14 +570,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     grafana_team_id=t["grafana_team_id"],
                 )
                 existing = db.fetchone(
-                    "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
+                    "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
                     (inst.id, t["slug"]),
                 )
                 if not existing:
                     incidents.upsert_route(
                         instance_id=inst.id,
-                        squad_slug=t["slug"],
-                        squad_name=t["name"],
+                        team_slug=t["slug"],
+                        team_name=t["name"],
                         updated_by=admin.email,
                     )
                 synced.append(t)
@@ -590,7 +593,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"instance_id": inst.id, "teams_synced": len(synced)}
 
     # ------------------------------------------------------------------
-    # Tab 4: Deep Governance Audit, Multi-Cloud, Drift, PDF & AI Insights
+    # Tab 4: Governance Audit, Multi-Cloud, Drift, PDF & AI Insights
     # ------------------------------------------------------------------
     def _build_audit_report(inst: GrafanaInstance) -> tuple[dict[str, Any], dict[str, Any]]:
         if cfg.demo_mode:

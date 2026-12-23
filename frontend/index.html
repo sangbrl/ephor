@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ephor — Observability as Code &amp; Governance para Grafana</title>
+  <title>Ephor — Observability as Code &amp; Governance for Grafana</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/css/app.min.css" />
 </head>
@@ -16,69 +16,69 @@
         <path d="M21 7l-9 5-9-5"/>
       </svg>
       <span>Ephor</span>
-      <span id="brandBadge" class="brand-badge">PRD</span>
+      <span id="brandBadge" class="brand-badge">PROD</span>
       <span id="demoPill" class="demo-pill hidden">DEMO MODE — Acme Cloud</span>
     </div>
     <div class="topbar-controls">
-      <label class="muted" style="color:#cbd5e1;" for="instanceSelect">Instância:</label>
-      <select id="instanceSelect" aria-label="Selecionar instância Grafana"></select>
+      <label class="muted" style="color:#cbd5e1;" for="instanceSelect">Instance:</label>
+      <select id="instanceSelect" aria-label="Select Grafana instance"></select>
 
-      <label id="personaLabel" class="muted hidden" style="color:#cbd5e1;" for="personaSelect">Perfil Demo:</label>
-      <select id="personaSelect" class="hidden" aria-label="Alternar perfil demo">
+      <label id="personaLabel" class="muted hidden" style="color:#cbd5e1;" for="personaSelect">Demo Role:</label>
+      <select id="personaSelect" class="hidden" aria-label="Switch demo role">
         <option value="admin@acme.example.com">Admin (admin@acme)</option>
         <option value="sre.editor@acme.example.com">Editor (sre.editor@acme)</option>
-        <option value="noc.viewer@acme.example.com">Viewer (noc.viewer@acme)</option>
+        <option value="oncall.viewer@acme.example.com">Viewer (oncall.viewer@acme)</option>
       </select>
 
-      <span id="userBadge" class="badge badge-info">Carregando...</span>
+      <span id="userBadge" class="badge badge-info">Loading...</span>
     </div>
   </header>
 
-  <nav class="nav-tabs" role="tablist" aria-label="Módulos Ephor">
-    <button class="nav-tab active" data-tab="solutions" role="tab">
+  <nav class="nav-tabs" role="tablist" aria-label="Ephor Modules">
+    <button class="nav-tab active" data-tab="services" role="tab">
       <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-      1. Soluções (OaC)
+      1. Service Onboarding
     </button>
-    <button class="nav-tab" data-tab="paas" role="tab">
+    <button class="nav-tab" data-tab="packs" role="tab">
       <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-      2. Lotes PaaS
+      2. Alert Packs
     </button>
     <button class="nav-tab" data-tab="incidents" role="tab">
       <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      3. Incidentes
+      3. Incidents
     </button>
     <button class="nav-tab" data-tab="audit" role="tab">
       <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-      4. Auditoria Multi-Cloud
+      4. Governance Audit
     </button>
     <button class="nav-tab" data-tab="access" role="tab">
       <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-      5. Acessos &amp; RBAC
+      5. Access &amp; RBAC
     </button>
   </nav>
 
   <main class="container">
-    <!-- TAB 1: SOLUTIONS -->
-    <section id="tab-solutions" class="tab-panel">
+    <!-- TAB 1: SERVICE ONBOARDING -->
+    <section id="tab-services" class="tab-panel">
       <div class="grid grid-2">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Manifesto da Solução (YAML &rarr; Grafana schemaVersion 42)</h2>
-              <p class="card-subtitle">Gera Dashboard nativo, Alertas com UID determinístico e <code>__dashboardUid__</code>, e Terraform.</p>
+              <h2 class="card-title">Service Manifest (YAML &rarr; Grafana schemaVersion 42)</h2>
+              <p class="card-subtitle">Generates native Grafana dashboard JSON, deterministic alert rules with <code>__dashboardUid__</code>, and Terraform.</p>
             </div>
           </div>
-          <textarea id="solutionYaml" class="input code" spellcheck="false"></textarea>
+          <textarea id="serviceYaml" class="input code" spellcheck="false"></textarea>
           <div class="row-actions" style="margin-top:12px;">
-            <button id="btnLintSolution" class="btn">Validar (Linter Bloqueante)</button>
-            <button id="btnRenderSolution" class="btn">Gerar Preview</button>
-            <button id="btnPrSolution" class="btn btn-primary" data-requires-edit="true">Abrir Pull Request</button>
+            <button id="btnLintService" class="btn">Validate (Blocking Linter)</button>
+            <button id="btnRenderService" class="btn">Preview Artifacts</button>
+            <button id="btnPrService" class="btn btn-primary" data-requires-edit="true">Open Pull Request</button>
           </div>
           <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
-            <label class="muted" for="zipUploadInput"><strong>Upload ZIP Seguro (opcional, max 10 MB):</strong></label>
+            <label class="muted" for="zipUploadInput"><strong>Safe ZIP Upload (optional, max 10 MB):</strong></label>
             <div class="row-actions" style="margin-top:6px;">
               <input id="zipUploadInput" type="file" accept=".zip" />
-              <button id="btnUploadZip" class="btn btn-sm" data-requires-edit="true">Validar ZIP</button>
+              <button id="btnUploadZip" class="btn btn-sm" data-requires-edit="true">Validate ZIP</button>
             </div>
             <div id="zipResult" class="muted" style="margin-top:6px;"></div>
           </div>
@@ -87,47 +87,47 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Resultado do Linter &amp; Artefatos Nativos</h2>
-              <p class="card-subtitle">HMG aplica <code>isPaused: true</code> automaticamente nos alertas.</p>
+              <h2 class="card-title">Linter Status &amp; Native Artifacts</h2>
+              <p class="card-subtitle">Non-production environments automatically set <code>isPaused: true</code> on alert rules.</p>
             </div>
           </div>
-          <div id="solutionLintBox" style="margin-bottom:12px;"></div>
-          <div id="solutionPrBox" style="margin-bottom:12px;"></div>
-          <pre id="solutionPreview" class="code-out">Clique em "Gerar Preview" para visualizar o JSON schemaVersion 42 e o Provisioning YAML.</pre>
+          <div id="serviceLintBox" style="margin-bottom:12px;"></div>
+          <div id="servicePrBox" style="margin-bottom:12px;"></div>
+          <pre id="servicePreview" class="code-out">Click "Preview Artifacts" to inspect the schemaVersion 42 dashboard JSON and provisioning YAML.</pre>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: PAAS BATCHES -->
-    <section id="tab-paas" class="tab-panel hidden">
+    <!-- TAB 2: ALERT PACKS -->
+    <section id="tab-packs" class="tab-panel hidden">
       <div class="grid grid-2">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Biblioteca Open Source de Alert Packs</h2>
-              <p class="card-subtitle">1 Inventário YAML &rarr; Centenas de regras padronizadas com thresholds editáveis.</p>
+              <h2 class="card-title">Open Source Alert Packs Library</h2>
+              <p class="card-subtitle">1 Inventory YAML &rarr; Bulk standardized alert rules with customizable thresholds.</p>
             </div>
           </div>
           <label class="muted" for="packSelect"><strong>Alert Pack:</strong></label>
           <select id="packSelect" class="field" style="margin:6px 0 12px;"></select>
           <div id="packThresholdsBox" style="margin-bottom:12px;"></div>
-          <label class="muted" for="paasInventoryYaml"><strong>Inventário YAML de Recursos:</strong></label>
-          <textarea id="paasInventoryYaml" class="input code" style="min-height:190px; margin-top:6px;" spellcheck="false"></textarea>
+          <label class="muted" for="packInventoryYaml"><strong>Target Inventory YAML:</strong></label>
+          <textarea id="packInventoryYaml" class="input code" style="min-height:190px; margin-top:6px;" spellcheck="false"></textarea>
           <div class="row-actions" style="margin-top:12px;">
-            <button id="btnRenderPaas" class="btn">Gerar Regras em Lote</button>
-            <button id="btnPrPaas" class="btn btn-primary" data-requires-edit="true">Abrir PR do Lote</button>
+            <button id="btnRenderPack" class="btn">Generate Alert Rules</button>
+            <button id="btnPrPack" class="btn btn-primary" data-requires-edit="true">Open Batch PR</button>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Saída do Lote PaaS</h2>
-              <p id="paasSummary" class="card-subtitle">Selecione um pack e gere o lote.</p>
+              <h2 class="card-title">Generated Alert Rules Output</h2>
+              <p id="packSummary" class="card-subtitle">Select an alert pack and generate rules.</p>
             </div>
           </div>
-          <div id="paasPrBox" style="margin-bottom:12px;"></div>
-          <pre id="paasPreview" class="code-out">Nenhuma regra gerada ainda.</pre>
+          <div id="packPrBox" style="margin-bottom:12px;"></div>
+          <pre id="packPreview" class="code-out">No rules generated yet.</pre>
         </div>
       </div>
     </section>
@@ -137,12 +137,12 @@
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Central de Incidentes (Webhook HTTP 202 + Deduplicação + Anti-Storm)</h2>
-            <p class="card-subtitle">Abertura de ticket em 1 clique com trava anti-duplicidade e bloqueio em alertas já resolvidos.</p>
+            <h2 class="card-title">Incident Center (Async Webhook HTTP 202 + Deduplication + Anti-Storm)</h2>
+            <p class="card-subtitle">1-click ticket creation with anti-duplicate lock and resolved-alert guardrail.</p>
           </div>
           <div class="row-actions">
-            <button id="btnSimulateWebhook" class="btn btn-sm">Simular Webhook Grafana</button>
-            <button id="btnRefreshIncidents" class="btn btn-sm">Atualizar</button>
+            <button id="btnSimulateWebhook" class="btn btn-sm">Simulate Grafana Webhook</button>
+            <button id="btnRefreshIncidents" class="btn btn-sm">Refresh</button>
           </div>
         </div>
         <div style="overflow-x:auto;">
@@ -150,11 +150,11 @@
             <thead>
               <tr>
                 <th>Status</th>
-                <th>Alerta &amp; Resumo</th>
-                <th>Squad</th>
-                <th>Canais / Anti-Storm</th>
+                <th>Alert &amp; Summary</th>
+                <th>Team</th>
+                <th>Channels / Anti-Storm</th>
                 <th>Ticket</th>
-                <th>Ação</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody id="incidentsTableBody"></tbody>
@@ -165,19 +165,19 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Catálogo Dinâmico de Rotas por Squad</h2>
-            <p id="routesSummary" class="card-subtitle">Exibe status (Pendente / Parcial / Completa) e canais faltantes.</p>
+            <h2 class="card-title">Team Notification Route Catalog</h2>
+            <p id="routesSummary" class="card-subtitle">Shows route coverage (Pending / Partial / Complete) and missing channels.</p>
           </div>
         </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>Squad</th>
+                <th>Team</th>
                 <th>Status</th>
-                <th>Canais Faltantes</th>
+                <th>Missing Channels</th>
                 <th>Cooldown</th>
-                <th>Ação</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody id="routesTableBody"></tbody>
@@ -185,7 +185,7 @@
         </div>
 
         <div id="routeEditorBox" class="hidden" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border-subtle);">
-          <h3 class="card-title" style="margin-bottom:10px;">Editar Rota: <span id="editRouteSquadLabel"></span></h3>
+          <h3 class="card-title" style="margin-bottom:10px;">Edit Route: <span id="editRouteTeamLabel"></span></h3>
           <div class="grid grid-2">
             <div>
               <label class="muted">Slack Webhook (HTTPS — Anti-SSRF)</label>
@@ -204,56 +204,56 @@
               <input id="editDiscord" class="input" placeholder="https://discord.com/api/webhooks/..." />
             </div>
             <div>
-              <label class="muted">Projeto Ticketing (Jira / GitHub Issues / Azure Boards)</label>
+              <label class="muted">Ticketing Project (Jira / GitHub Issues / Azure Boards)</label>
               <input id="editTicketProj" class="input" placeholder="SRE" />
             </div>
             <div>
-              <label class="muted">Cooldown Anti-Storm (segundos)</label>
+              <label class="muted">Anti-Storm Cooldown (seconds)</label>
               <input id="editCooldown" class="input" type="number" min="30" value="300" />
             </div>
           </div>
           <div class="row-actions" style="margin-top:12px;">
-            <button id="btnSaveRoute" class="btn btn-primary" data-requires-edit="true">Salvar Rota</button>
-            <button id="btnCancelRoute" class="btn">Cancelar</button>
+            <button id="btnSaveRoute" class="btn btn-primary" data-requires-edit="true">Save Route</button>
+            <button id="btnCancelRoute" class="btn">Cancel</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 4: AUDIT & MULTI-CLOUD -->
+    <!-- TAB 4: GOVERNANCE AUDIT & MULTI-CLOUD -->
     <section id="tab-audit" class="tab-panel hidden">
       <div id="stickyPrBar" class="sticky-pr-bar hidden">
         <div>
-          <strong id="stickyPrCount">0 itens</strong> selecionados para remediação em lote (<code>remediation/&lt;instância&gt;/*.yaml</code>)
+          <strong id="stickyPrCount">0 items</strong> selected for batch remediation (<code>remediation/&lt;instance&gt;/*.yaml</code>)
         </div>
         <div class="row-actions">
-          <button id="btnClearRemediation" class="btn btn-sm">Limpar Seleção</button>
-          <button id="btnOpenRemediationPr" class="btn btn-primary btn-sm" data-requires-edit="true">Abrir PR de Remediação</button>
+          <button id="btnClearRemediation" class="btn btn-sm">Clear Selection</button>
+          <button id="btnOpenRemediationPr" class="btn btn-primary btn-sm" data-requires-edit="true">Open Remediation PR</button>
         </div>
       </div>
 
       <div class="grid grid-4" style="margin-bottom:16px;" id="auditKpis"></div>
 
       <div class="subtab-bar">
-        <button class="subtab-btn active" data-audit-sub="overview">Visão Geral &amp; Plano de Ação</button>
-        <button class="subtab-btn" data-audit-sub="findings">Achados &amp; Remediação em Lote</button>
+        <button class="subtab-btn active" data-audit-sub="overview">Overview &amp; Action Plan</button>
+        <button class="subtab-btn" data-audit-sub="findings">Findings &amp; Batch Remediation</button>
         <button class="subtab-btn" data-audit-sub="subdash">Sub-dashboards (Drill-down)</button>
         <button class="subtab-btn" data-audit-sub="multicloud">Multi-Cloud (AWS / Azure / GCP / On-Prem)</button>
         <button class="subtab-btn" data-audit-sub="drift">Drift Detection (Git &times; Grafana)</button>
         <div style="margin-left:auto;" class="row-actions">
-          <button id="btnSaveSnapshot" class="btn btn-sm" data-requires-edit="true">Salvar Snapshot</button>
-          <button id="btnDownloadPdf" class="btn btn-primary btn-sm">Exportar PDF A4</button>
+          <button id="btnSaveSnapshot" class="btn btn-sm" data-requires-edit="true">Save Snapshot</button>
+          <button id="btnDownloadPdf" class="btn btn-primary btn-sm">Export PDF A4</button>
         </div>
       </div>
 
       <div id="audit-sub-overview" class="audit-subpanel">
         <div class="grid grid-2" style="margin-bottom:16px;">
           <div class="card">
-            <h3 class="card-title" style="margin-bottom:10px;">Composição do Score Imparcial (Campos Nativos Grafana)</h3>
+            <h3 class="card-title" style="margin-bottom:10px;">Governance Score Breakdown (Native Grafana API)</h3>
             <div id="scoreBreakdownBox"></div>
           </div>
           <div class="card">
-            <h3 class="card-title" style="margin-bottom:10px;">Evolução Histórica do Score (ephor_audit_snapshots)</h3>
+            <h3 class="card-title" style="margin-bottom:10px;">Score History (<code>ephor_audit_snapshots</code>)</h3>
             <div id="scoreChartBox"></div>
           </div>
         </div>
@@ -261,25 +261,25 @@
         <div class="card" style="margin-bottom:16px;">
           <div class="card-header">
             <div>
-              <h3 class="card-title">Insights Executivos com IA (AIProvider — Opcional)</h3>
-              <p class="card-subtitle">Fica em Standby elegante quando desabilitado; suporta Ollama local, OpenAI, Gemini e Anthropic.</p>
+              <h3 class="card-title">AI Executive Insights (AIProvider — Optional)</h3>
+              <p class="card-subtitle">Graceful Standby when disabled; supports local Ollama, OpenAI, Gemini, and Anthropic.</p>
             </div>
             <div class="row-actions">
               <select id="aiProviderSelect" class="field" style="width:auto;">
-                <option value="disabled">Standby (Desabilitado)</option>
+                <option value="disabled">Standby (Disabled)</option>
                 <option value="ollama">Ollama (100% Local)</option>
                 <option value="openai">OpenAI</option>
                 <option value="gemini">Google Gemini</option>
                 <option value="anthropic">Anthropic</option>
               </select>
-              <button id="btnRunAi" class="btn btn-sm">Gerar Insights</button>
+              <button id="btnRunAi" class="btn btn-sm">Generate Insights</button>
             </div>
           </div>
           <div id="aiInsightsBox" class="muted"></div>
         </div>
 
         <div class="card">
-          <h3 class="card-title" style="margin-bottom:12px;">Plano de Ação Priorizado (Impacto, Passo a Passo e Resultado Esperado)</h3>
+          <h3 class="card-title" style="margin-bottom:12px;">Prioritized Action Plan (Impact, Steps &amp; Expected Result)</h3>
           <div id="actionPlanAccordion"></div>
         </div>
       </div>
@@ -287,18 +287,18 @@
       <div id="audit-sub-findings" class="audit-subpanel hidden">
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title">Achados de Governança</h3>
-            <span class="muted">Marque <strong>+ Incluir no PR</strong> para agrupar remediações em lote.</span>
+            <h3 class="card-title">Governance Findings</h3>
+            <span class="muted">Click <strong>+ Include in PR</strong> to batch remediations into a single Pull Request.</span>
           </div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
-                  <th>Severidade</th>
-                  <th>Recurso</th>
-                  <th>Categoria</th>
-                  <th>Achado</th>
-                  <th>Remediação</th>
+                  <th>Severity</th>
+                  <th>Resource</th>
+                  <th>Category</th>
+                  <th>Finding</th>
+                  <th>Remediation</th>
                 </tr>
               </thead>
               <tbody id="findingsTableBody"></tbody>
@@ -309,15 +309,15 @@
 
       <div id="audit-sub-subdash" class="audit-subpanel hidden">
         <div class="card">
-          <h3 class="card-title" style="margin-bottom:10px;">Sub-dashboards Detectados (Drill-down / Detailed View)</h3>
+          <h3 class="card-title" style="margin-bottom:10px;">Detected Sub-dashboards (Drill-down / Detailed View)</h3>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
                   <th>Sub-dashboard</th>
-                  <th>Dashboard Pai</th>
-                  <th>Tags Atuais</th>
-                  <th>Tags do Pai (Recomendação)</th>
+                  <th>Parent Dashboard</th>
+                  <th>Current Tags</th>
+                  <th>Parent Tags (Suggested)</th>
                 </tr>
               </thead>
               <tbody id="subdashTableBody"></tbody>
@@ -333,18 +333,18 @@
       <div id="audit-sub-drift" class="audit-subpanel hidden">
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title">Drift Detection Contínuo — Git &times; Grafana ao Vivo</h3>
+            <h3 class="card-title">Continuous Drift Detection — Git &times; Live Grafana</h3>
             <div id="driftSummaryBadges" class="row-actions"></div>
           </div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
-                  <th>Tipo</th>
+                  <th>Type</th>
                   <th>UID</th>
-                  <th>Título</th>
+                  <th>Title</th>
                   <th>Drift</th>
-                  <th>Detalhe</th>
+                  <th>Detail</th>
                 </tr>
               </thead>
               <tbody id="driftTableBody"></tbody>
@@ -358,15 +358,15 @@
     <section id="tab-access" class="tab-panel hidden">
       <div class="grid grid-2" style="margin-bottom:16px;">
         <div class="card">
-          <h2 class="card-title" style="margin-bottom:10px;">Usuários &amp; RBAC (PostgreSQL)</h2>
+          <h2 class="card-title" style="margin-bottom:10px;">Users &amp; RBAC (PostgreSQL)</h2>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
-                  <th>Usuário</th>
+                  <th>User</th>
                   <th>Role</th>
-                  <th>Squads</th>
-                  <th>Ação</th>
+                  <th>Teams</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody id="usersTableBody"></tbody>
@@ -375,14 +375,14 @@
         </div>
 
         <div class="card">
-          <h2 class="card-title" style="margin-bottom:10px;">Squads &amp; Team Sync OIDC (X-Forwarded-Groups)</h2>
+          <h2 class="card-title" style="margin-bottom:10px;">Teams &amp; OIDC Team Sync (<code>X-Forwarded-Groups</code>)</h2>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
-                  <th>Squad</th>
-                  <th>Grupo IdP (OIDC)</th>
-                  <th>Membros</th>
+                  <th>Team</th>
+                  <th>IdP Group (OIDC)</th>
+                  <th>Members</th>
                 </tr>
               </thead>
               <tbody id="teamsTableBody"></tbody>
@@ -392,16 +392,16 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title" style="margin-bottom:10px;">Trilha de Auditoria Imutável (<code>ephor_audit_log</code>)</h2>
+        <h2 class="card-title" style="margin-bottom:10px;">Immutable Audit Trail (<code>ephor_audit_log</code>)</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
                 <th>Timestamp</th>
-                <th>Ator</th>
-                <th>Ação</th>
-                <th>Recurso</th>
-                <th>Instância</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Instance</th>
               </tr>
             </thead>
             <tbody id="auditLogTableBody"></tbody>

@@ -2,56 +2,56 @@
 # Copy to instances.yaml or point EPHOR_INSTANCES_FILE to your config file.
 
 instances:
-  - id: prod-core
+  - id: production
     name: "Acme Cloud — Production"
-    environment: "PRD"
-    url: "https://grafana-prod.acme.example.com"
-    api_token_env: "GRAFANA_TOKEN_PROD_CORE"
-    default_folder: "Platform / Core"
+    environment: "production"
+    url: "https://grafana-prod.example.com"
+    api_token_env: "GRAFANA_TOKEN_PRODUCTION"
+    default_folder: "Platform / Production"
     git_repo: "acme-cloud/observability-prod"
     git_branch: "main"
     branding:
       primary_color: "#2563eb"
       accent_color: "#0ea5e9"
-      badge: "PRD"
-      logo_text: "ACME PRD"
+      badge: "PROD"
+      logo_text: "PROD"
     allowed_datasources:
-      - "Prometheus-PRD"
-      - "CloudWatch-PRD"
-      - "AzureMonitor-PRD"
-      - "CloudMonitoring-PRD"
+      - "prometheus-prod"
+      - "cloudwatch-prod"
+      - "azure-monitor-prod"
+      - "cloud-monitoring-prod"
     required_tags:
-      - "squad"
+      - "team"
       - "env"
       - "managed-by:ephor"
 
-  - id: hmg-core
-    name: "Acme Cloud — Staging (HMG)"
-    environment: "HMG"
-    url: "https://grafana-hmg.acme.example.com"
-    api_token_env: "GRAFANA_TOKEN_HMG_CORE"
+  - id: staging
+    name: "Acme Cloud — Staging"
+    environment: "staging"
+    url: "https://grafana-staging.example.com"
+    api_token_env: "GRAFANA_TOKEN_STAGING"
     default_folder: "Platform / Staging"
-    git_repo: "acme-cloud/observability-hmg"
+    git_repo: "acme-cloud/observability-staging"
     git_branch: "staging"
     branding:
       primary_color: "#d97706"
       accent_color: "#f59e0b"
-      badge: "HMG"
-      logo_text: "ACME HMG"
+      badge: "STAGING"
+      logo_text: "STAGING"
     allowed_datasources:
-      - "Prometheus-HMG"
-      - "CloudWatch-HMG"
-      - "AzureMonitor-HMG"
+      - "prometheus-staging"
+      - "cloudwatch-staging"
+      - "azure-monitor-staging"
     required_tags:
-      - "squad"
+      - "team"
       - "env"
       - "managed-by:ephor"
 
-  - id: corp-infra
+  - id: shared-infra
     name: "Acme Cloud — Shared Infrastructure"
-    environment: "PRD"
-    url: "https://grafana-infra.acme.example.com"
-    api_token_env: "GRAFANA_TOKEN_CORP_INFRA"
+    environment: "production"
+    url: "https://grafana-infra.example.com"
+    api_token_env: "GRAFANA_TOKEN_SHARED_INFRA"
     default_folder: "Infrastructure"
     git_repo: "acme-cloud/observability-infra"
     git_branch: "main"
@@ -59,12 +59,12 @@ instances:
       primary_color: "#059669"
       accent_color: "#10b981"
       badge: "INFRA"
-      logo_text: "ACME INFRA"
+      logo_text: "INFRA"
     allowed_datasources:
-      - "Prometheus-Infra"
-      - "Zabbix-Core"
-      - "Thanos-Global"
+      - "prometheus-infra"
+      - "zabbix-core"
+      - "thanos-global"
     required_tags:
-      - "squad"
+      - "team"
       - "env"
       - "managed-by:ephor"

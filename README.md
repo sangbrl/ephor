@@ -1,12 +1,12 @@
-# Ephor — Observability as Code & Governance para Grafana
+# Ephor — Observability as Code & Governance for Grafana
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-**Ephor** é uma plataforma **100% Open Source (Apache 2.0)**, *clean-room* e **self-hosted** para levar **Observability as Code (GitOps)**, **Auditoria Multi-Cloud** e **Central de Incidentes** ao Grafana em 2 minutos — consumindo **~350 MB de RAM**.
+**Ephor** is a **100% Open Source (Apache 2.0)**, *clean-room*, **self-hosted** platform that brings **Observability as Code (GitOps)**, **Multi-Cloud Governance Auditing**, and an **Incident Center** to Grafana in 2 minutes — running comfortably in **~350 MB RAM**.
 
-## Quickstart em 2 Minutos (`DEMO_MODE=true`)
+## 2-Minute Quickstart (`DEMO_MODE=true`)
 
-Explore todas as 5 abas com dados sintéticos realistas (**Acme Cloud**: 42 dashboards, 144 regras de alerta, 25 nós de *Notification Policies*, sub-dashboards *Drill-down*, incidentes e drift) sem conectar um Grafana real:
+Explore all 5 modules with a realistic mid-size company synthetic dataset (**Acme Cloud**: 42 dashboards, 144 alert rules, 25 Notification Policy nodes, drill-down sub-dashboards, incidents, and drift) without connecting a live Grafana instance:
 
 ```bash
 git clone https://github.com/sangbrl/ephor.git
@@ -14,9 +14,9 @@ cd ephor
 docker compose up -d
 ```
 
-Acesse `http://localhost:8000`.
+Open `http://localhost:8000`.
 
-### Execução Local (Python 3.12)
+### Local Development (Python 3.12)
 
 ```bash
 python3 -m venv .venv
@@ -25,32 +25,32 @@ pip install -e ".[dev]"
 DEMO_MODE=true uvicorn backend.app:app --reload --port 8000
 ```
 
-## 5 Módulos Core
+## 5 Core Modules
 
-1. **Soluções (Onboarding OaC):** Multi-instância com branding (`instances.yaml`), geração nativa de dashboards `schemaVersion: 42` (`editable: true`), regras de alerta com UID determinístico, `__dashboardUid__`/`__panelId__`, `isPaused: true` automático para `HMG`, linter bloqueante, upload ZIP seguro (<= 10 MB) e abertura de PR.
-2. **Lotes PaaS & Infraestrutura:** 1 Inventário YAML → centenas de regras usando 8 Alert Packs open source (`packs/`: Prometheus Node Exporter, Blackbox, Kubernetes cAdvisor, PostgreSQL/MySQL, Zabbix, AWS CloudWatch, Azure Monitor KQL, GCP Monitoring).
-3. **Central de Incidentes & Rotas por Squad:** Webhook isolado (`HTTP 202` + `BackgroundTasks`, fail-closed HMAC), deduplicação `firing` → `resolved` por `fingerprint`, *cooldown* anti-*Alert Storm*, catálogo dinâmico de rotas (`Pendente` / `Parcial` / `Completa`) com proteção Anti-SSRF e abertura de ticket em 1 clique com trava anti-duplicidade.
-4. **Auditoria Profunda & Multi-Cloud:** Score Imparcial (0–100) sobre campos nativos do Grafana, detecção de sub-dashboards (`Drill-down`), Plano de Ação Priorizado, Relatório PDF A4 executivo, Remediação em Lote via PR (`remediation/<instância>/*.yaml`), Auditoria Multi-Cloud *Read-Only* (AWS, Azure, GCP, Prometheus/Zabbix), Evolução Histórica (`ephor_audit_snapshots`), Drift Detection (Git × Grafana) e `AIProvider` opcional (Standby / Ollama local / OpenAI / Gemini / Anthropic).
-5. **Acessos, RBAC & Team Sync:** RBAC em PostgreSQL (`Admin` / `Editor` / `Viewer`), `EPHOR_BOOTSTRAP_ADMINS`, Team Sync via `X-Forwarded-Groups`, isolamento em 3 camadas e trilha de auditoria imutável (`ephor_audit_log`).
+1. **Service Onboarding (OaC):** Multi-instance support with per-instance branding (`instances.yaml`), native `schemaVersion: 42` dashboards (`editable: true`), deterministic alert rule UIDs with `__dashboardUid__`/`__panelId__`, automatic `isPaused: true` for non-production environments (`staging`, `dev`), blocking governance linter, safe ZIP upload (<= 10 MB), and automated Pull Requests.
+2. **Alert Packs & Bulk Provisioning:** 1 YAML inventory → standardized alert rules in bulk using 8 open source Alert Packs (`packs/`: Prometheus Node Exporter, Blackbox, Kubernetes cAdvisor, PostgreSQL/MySQL, Zabbix, AWS CloudWatch, Azure Monitor KQL, and GCP Monitoring).
+3. **Incident Center & Team Routing:** Isolated webhook endpoint (`HTTP 202` + `BackgroundTasks`, fail-closed HMAC), `firing` → `resolved` deduplication by `fingerprint`, anti-Alert-Storm cooldown, dynamic Team Route Catalog (`Pending` / `Partial` / `Complete`) with Anti-SSRF protection, and 1-click ticket creation with anti-duplicate lock.
+4. **Governance Audit & Multi-Cloud:** Impartial `0–100` Governance Score computed strictly from native Grafana API fields, drill-down sub-dashboard detection, Prioritized Action Plan, executive A4 PDF report, batch remediation PRs (`remediation/<instance>/*.yaml`), Read-Only Multi-Cloud Audit (AWS, Azure, GCP, Prometheus/Zabbix), historical snapshots (`ephor_audit_snapshots`), Git × Grafana Drift Detection, and optional `AIProvider` (Standby / local Ollama / OpenAI / Gemini / Anthropic).
+5. **Access, RBAC & Team Sync:** PostgreSQL RBAC (`Admin` / `Editor` / `Viewer`), `EPHOR_BOOTSTRAP_ADMINS`, OIDC Team Sync via `X-Forwarded-Groups`, 3-layer team isolation, and immutable audit trail (`ephor_audit_log`).
 
-## CLI Standalone (`ephor`)
+## Standalone CLI (`ephor`)
 
 ```bash
-ephor audit --instance prod-core --pdf audit-report.pdf
-ephor lint solution.yaml --instance prod-core
-ephor diff --instance prod-core
-ephor apply solution.yaml --instance prod-core --out ./rendered
+ephor audit --instance production --pdf audit-report.pdf
+ephor lint service.yaml --instance production
+ephor diff --instance production
+ephor apply service.yaml --instance production --out ./rendered
 ```
 
-## Documentação & Empacotamento
+## Documentation & Packaging
 
-- **Rede, Firewall/NVA & Sizing:** [docs/NETWORKING.md](docs/NETWORKING.md)
-- **Contribuindo & Novos Adapters:** [CONTRIBUTING.md](CONTRIBUTING.md)
-- **Linux `.deb`/`.rpm` + Systemd + Nginx Hardened:** `packaging/`
+- **Networking, Firewall Matrix & Sizing:** [docs/NETWORKING.md](docs/NETWORKING.md)
+- **Contributing & Custom Adapters:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Linux `.deb`/`.rpm` + Systemd + Hardened Nginx:** `packaging/`
 - **Kubernetes Helm Chart (IRSA / Workload Identity):** `charts/ephor/`
 
-## Branches
+## Branching Model
 
-- `test`: desenvolvimento e validação contínua
-- `staging`: homologação pré-produção
-- `main`: produção / releases estáveis
+- `test` — Active development & integration testing
+- `staging` — Pre-production validation
+- `main` — Production / stable releases

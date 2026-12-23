@@ -17,7 +17,7 @@ class AWSAuditProvider(CloudAuditProvider):
             findings = [
                 CloudAuditFinding(
                     provider="aws",
-                    resource_id="arn:aws:rds:us-east-1:123456789012:db:acme-orders-prd",
+                    resource_id="arn:aws:rds:us-east-1:123456789012:db:acme-orders-prod",
                     resource_type="RDS PostgreSQL",
                     region="us-east-1",
                     severity="high",
@@ -25,19 +25,19 @@ class AWSAuditProvider(CloudAuditProvider):
                     title="RDS instance lacks CPUUtilization & FreeStorageSpace CloudWatch alarms",
                     recommendation="Apply Ephor AWS CloudWatch RDS Alert Pack via GitOps PR.",
                     auth_mode="IRSA (OIDC)",
-                    tags={"env": "prd", "squad": "checkout-sre"},
+                    tags={"env": "production", "team": "checkout"},
                 ),
                 CloudAuditFinding(
                     provider="aws",
-                    resource_id="arn:aws:eks:us-east-1:123456789012:cluster/acme-core-prd",
+                    resource_id="arn:aws:eks:us-east-1:123456789012:cluster/acme-core-prod",
                     resource_type="EKS Cluster",
                     region="us-east-1",
                     severity="medium",
                     category="missing-governance-tags",
-                    title="EKS nodegroup missing mandatory 'squad' and 'cost-center' tags",
+                    title="EKS nodegroup missing mandatory 'team' and 'cost-center' tags",
                     recommendation="Enforce Resource Groups Tagging policy in Terraform module.",
                     auth_mode="IRSA (OIDC)",
-                    tags={"env": "prd"},
+                    tags={"env": "production"},
                 ),
                 CloudAuditFinding(
                     provider="aws",
@@ -47,21 +47,20 @@ class AWSAuditProvider(CloudAuditProvider):
                     severity="medium",
                     category="trusted-advisor-reliability",
                     title="Lambda Errors/Throttles not linked to Grafana dashboard",
-                    recommendation="Link CloudWatch Lambda metric to squad dashboard with __dashboardUid__.",
+                    recommendation="Link CloudWatch Lambda metric to team dashboard with __dashboardUid__.",
                     auth_mode="IRSA (OIDC)",
-                    tags={"env": "prd", "squad": "billing-core"},
+                    tags={"env": "production", "team": "billing"},
                 ),
             ]
             return {
                 "provider": self.provider_name,
                 "auth_mechanism": self.auth_mechanism,
                 "scope": scope,
-                "resources_scanned": 148,
+                "resources_scanned": 64,
                 "compliant_pct": 81.2,
                 "findings": [f.to_dict() for f in findings],
             }
 
-        # Real-world path: uses boto3 with ambient IAM Role / IRSA (no static AWS keys required)
         return {
             "provider": self.provider_name,
             "auth_mechanism": self.auth_mechanism,

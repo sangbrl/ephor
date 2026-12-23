@@ -1,4 +1,4 @@
-"""Blocking governance linter for Ephor OaC solutions and Grafana artifacts."""
+"""Blocking governance linter for Ephor OaC service manifests and Grafana artifacts."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 from backend.core.config import GrafanaInstance
 
-LEGACY_NAME_RE = re.compile(r"\b(old|copy|teste|test|backup|tmp|temp|v1_old)\b", re.IGNORECASE)
+LEGACY_NAME_RE = re.compile(r"\b(old|copy|test|backup|tmp|temp|draft|deprecated)\b", re.IGNORECASE)
 SAFE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
@@ -28,8 +28,8 @@ class LintIssue:
         }
 
 
-def lint_solution_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str, Any]:
-    """Run blocking governance checks on a Solution YAML before rendering or opening a PR."""
+def lint_service_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str, Any]:
+    """Run blocking governance checks on a Service YAML manifest before rendering or opening a PR."""
     issues: list[LintIssue] = []
 
     # 1. Target instance mismatch guard
@@ -47,8 +47,8 @@ def lint_solution_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[
             )
         )
 
-    declared_env = str(spec.get("environment", "")).strip().upper()
-    if declared_env and declared_env != instance.environment:
+    declared_env = str(spec.get("environment", "")).strip().lower()
+    if declared_env and declared_env != instance.environment.lower():
         issues.append(
             LintIssue(
                 code="EPH002",
@@ -61,7 +61,7 @@ def lint_solution_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[
             )
         )
 
-    # 2. Service & Squad naming
+    # 2. Service & Team naming
     service = str(spec.get("service", "")).strip()
     if not service or not SAFE_SLUG_RE.match(service):
         issues.append(
@@ -73,14 +73,14 @@ def lint_solution_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[
             )
         )
 
-    squad = str(spec.get("squad", "")).strip()
-    if not squad or not SAFE_SLUG_RE.match(squad):
+    team = str(spec.get("team", "")).strip()
+    if not team or not SAFE_SLUG_RE.match(team):
         issues.append(
             LintIssue(
                 code="EPH004",
                 severity="error",
-                field="squad",
-                message="Field 'squad' is required and must be kebab-case (e.g. 'checkout-sre').",
+                field="team",
+                message="Field 'team' is required and must be kebab-case (e.g. 'checkout-sre').",
             )
         )
 
@@ -91,7 +91,7 @@ def lint_solution_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[
                 code="EPH005",
                 severity="error",
                 field="title",
-                message=f"Dashboard title '{title}' contains forbidden legacy keywords (Old/Copy/Teste/Backup).",
+                message=f"Dashboard title '{title}' contains forbidden legacy keywords (Old/Copy/Test/Backup/Draft).",
             )
         )
 

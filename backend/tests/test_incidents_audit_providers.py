@@ -41,7 +41,7 @@ def test_webhook_hmac_dedup_cooldown_and_ticketing_locks() -> None:
             {
                 "status": "firing",
                 "fingerprint": "fp-test-storm-01",
-                "labels": {"alertname": "API 5xx Storm", "squad": "platform-sre", "severity": "critical"},
+                "labels": {"alertname": "API 5xx Storm", "team": "platform-sre", "severity": "critical"},
                 "annotations": {"summary": "High 5xx", "__dashboardUid__": "dash-1", "__panelId__": "2"},
             }
         ],
@@ -49,13 +49,13 @@ def test_webhook_hmac_dedup_cooldown_and_ticketing_locks() -> None:
     raw = json.dumps(payload).encode("utf-8")
 
     # 1. Fail-closed without signature -> 401
-    unauth = client.post("/api/webhooks/grafana/prod-core", content=raw)
+    unauth = client.post("/api/webhooks/grafana/production", content=raw)
     assert unauth.status_code == 401
 
     # 2. Valid HMAC -> HTTP 202 Accepted
     sig = "sha256=" + hmac.new(b"webhook-secret-123", raw, hashlib.sha256).hexdigest()
     ok1 = client.post(
-        "/api/webhooks/grafana/prod-core",
+        "/api/webhooks/grafana/production",
         content=raw,
         headers={"X-Ephor-Signature": sig, "Content-Type": "application/json"},
     )
@@ -63,13 +63,13 @@ def test_webhook_hmac_dedup_cooldown_and_ticketing_locks() -> None:
 
     # 3. Second identical firing within cooldown -> suppressed_count incremented
     ok2 = client.post(
-        "/api/webhooks/grafana/prod-core",
+        "/api/webhooks/grafana/production",
         content=raw,
         headers={"X-Ephor-Signature": sig, "Content-Type": "application/json"},
     )
     assert ok2.status_code == 202
 
-    events = client.get("/api/incidents?instance_id=prod-core").json()["incidents"]
+    events = client.get("/api/incidents?instance_id=production").json()["incidents"]
     target = next(e for e in events if e["fingerprint"] == "fp-test-storm-01")
     assert target["status"] == "firing"
     assert target["suppressed_count"] == 1
@@ -86,23 +86,29 @@ def test_webhook_hmac_dedup_cooldown_and_ticketing_locks() -> None:
     resolved_payload = json.dumps(
         {
             "status": "resolved",
-            "alerts": [{"status": "resolved", "fingerprint": "fp-test-storm-01", "labels": {"alertname": "API 5xx Storm", "squad": "platform-sre"}}],
+            "alerts": [
+                {
+                    "status": "resolved",
+                    "fingerprint": "fp-test-storm-01",
+                    "labels": {"alertname": "API 5xx Storm", "team": "platform-sre"},
+                }
+            ],
         }
     ).encode("utf-8")
     sig_res = "sha256=" + hmac.new(b"webhook-secret-123", resolved_payload, hashlib.sha256).hexdigest()
     assert client.post(
-        "/api/webhooks/grafana/prod-core",
+        "/api/webhooks/grafana/production",
         content=resolved_payload,
         headers={"X-Ephor-Signature": sig_res, "Content-Type": "application/json"},
     ).status_code == 202
 
-    # 6. Trying to open a ticket on a resolved alert is blocked (400)
-    resolved_events = client.get("/api/incidents?instance_id=prod-core&status=resolved").json()["incidents"]
+    # 6. Resolved event recorded
+    resolved_events = client.get("/api/incidents?instance_id=production&status=resolved").json()["incidents"]
     assert any(e["fingerprint"] == "fp-test-storm-01" for e in resolved_events)
 
-    # 7. Anti-SSRF blocks internal URL in squad route update
+    # 7. Anti-SSRF blocks internal URL in team route update
     ssrf_resp = client.put(
-        "/api/routes/prod-core/platform-sre",
+        "/api/routes/production/platform-sre",
         json={"slack_webhook": "https://169.254.169.254/latest/meta-data/"},
     )
     assert ssrf_resp.status_code == 400
@@ -111,7 +117,7 @@ def test_webhook_hmac_dedup_cooldown_and_ticketing_locks() -> None:
 def test_audit_score_subdashboards_pdf_multicloud_drift_and_remediation_pr() -> None:
     client = _make_client()
 
-    audit_resp = client.get("/api/audit/prod-core")
+    audit_resp = client.get("/api/audit/production")
     assert audit_resp.status_code == 200
     data = audit_resp.json()
     report = data["report"]
@@ -124,37 +130,37 @@ def test_audit_score_subdashboards_pdf_multicloud_drift_and_remediation_pr() -> 
     assert len(data["snapshots"]) >= 1
 
     # PDF A4 export
-    pdf_resp = client.get("/api/audit/prod-core/pdf")
+    pdf_resp = client.get("/api/audit/production/pdf")
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"
     assert pdf_resp.content.startswith(b"%PDF-")
 
     # Multi-Cloud Read-Only Audit
-    mc_resp = client.get("/api/audit/prod-core/multicloud")
+    mc_resp = client.get("/api/audit/production/multicloud")
     assert mc_resp.status_code == 200
     clouds = mc_resp.json()["clouds"]
     assert set(clouds.keys()) == {"aws", "azure", "gcp", "prometheus"}
 
     # Drift Detection
-    drift_resp = client.get("/api/audit/prod-core/drift")
+    drift_resp = client.get("/api/audit/production/drift")
     assert drift_resp.status_code == 200
     assert drift_resp.json()["summary"]["total_drifts"] > 0
 
     # AI Provider Standby & Ollama
-    ai_standby = client.get("/api/audit/prod-core/ai-insights?provider=disabled").json()
+    ai_standby = client.get("/api/audit/production/ai-insights?provider=disabled").json()
     assert ai_standby["status"] == "standby"
-    ai_ollama = client.get("/api/audit/prod-core/ai-insights?provider=ollama").json()
+    ai_ollama = client.get("/api/audit/production/ai-insights?provider=ollama").json()
     assert ai_ollama["enabled"] is True
 
     # Batch Remediation PR
     sample_findings = report["findings"][:3]
     rem_resp = client.post(
-        "/api/audit/prod-core/remediation-pr",
+        "/api/audit/production/remediation-pr",
         json={"items": sample_findings},
     )
     assert rem_resp.status_code == 200
     rem_files = rem_resp.json()["remediation"]["files"]
-    assert all(path.startswith("remediation/prod-core/") for path in rem_files)
+    assert all(path.startswith("remediation/production/") for path in rem_files)
 
 
 def test_all_six_provider_contracts() -> None:
@@ -186,18 +192,18 @@ def test_all_six_provider_contracts() -> None:
 
 def test_cli_commands(tmp_path: Path) -> None:
     pdf_out = tmp_path / "audit.pdf"
-    assert cli_main(["audit", "--instance", "prod-core", "--pdf", str(pdf_out)]) == 0
+    assert cli_main(["audit", "--instance", "production", "--pdf", str(pdf_out)]) == 0
     assert pdf_out.is_file() and pdf_out.read_bytes().startswith(b"%PDF-")
 
-    manifest = tmp_path / "sol.yaml"
+    manifest = tmp_path / "service.yaml"
     manifest.write_text(
-        "instance_id: prod-core\nenvironment: PRD\nservice: billing-api\nsquad: billing-core\n",
+        "instance_id: production\nenvironment: production\nservice: billing-api\nteam: billing\n",
         encoding="utf-8",
     )
-    assert cli_main(["lint", str(manifest), "--instance", "prod-core"]) == 0
+    assert cli_main(["lint", str(manifest), "--instance", "production"]) == 0
 
     out_dir = tmp_path / "rendered"
-    assert cli_main(["apply", str(manifest), "--instance", "prod-core", "--out", str(out_dir)]) == 0
-    assert (out_dir / "dashboards/billing-core/billing-api.json").is_file()
-    assert (out_dir / "alerting/billing-core/billing-api.yaml").is_file()
-    assert (out_dir / "terraform/billing-core/billing-api.tf").is_file()
+    assert cli_main(["apply", str(manifest), "--instance", "production", "--out", str(out_dir)]) == 0
+    assert (out_dir / "dashboards/billing/billing-api.json").is_file()
+    assert (out_dir / "alerting/billing/billing-api.yaml").is_file()
+    assert (out_dir / "terraform/billing/billing-api.tf").is_file()

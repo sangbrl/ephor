@@ -78,8 +78,8 @@ POSTGRES_SCHEMA_STATEMENTS = [
     CREATE TABLE IF NOT EXISTS ephor_alert_routes (
         id TEXT PRIMARY KEY,
         instance_id TEXT NOT NULL,
-        squad_slug TEXT NOT NULL,
-        squad_name TEXT NOT NULL,
+        team_slug TEXT NOT NULL,
+        team_name TEXT NOT NULL,
         slack_webhook TEXT NOT NULL DEFAULT '',
         teams_webhook TEXT NOT NULL DEFAULT '',
         telegram_chat_id TEXT NOT NULL DEFAULT '',
@@ -88,7 +88,7 @@ POSTGRES_SCHEMA_STATEMENTS = [
         cooldown_seconds INTEGER NOT NULL DEFAULT 300,
         updated_by TEXT NOT NULL DEFAULT 'system',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        UNIQUE (instance_id, squad_slug)
+        UNIQUE (instance_id, team_slug)
     )
     """,
     """
@@ -96,7 +96,7 @@ POSTGRES_SCHEMA_STATEMENTS = [
         id TEXT PRIMARY KEY,
         fingerprint TEXT NOT NULL,
         instance_id TEXT NOT NULL,
-        squad_slug TEXT NOT NULL DEFAULT 'platform-sre',
+        team_slug TEXT NOT NULL DEFAULT 'platform-sre',
         alert_name TEXT NOT NULL,
         severity TEXT NOT NULL DEFAULT 'warning',
         status TEXT NOT NULL DEFAULT 'firing',
