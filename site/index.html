@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ephor — Open Source Observability as Code &amp; Governance for Grafana</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./index.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary)">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/>
+      </svg>
+      <span>Ephor</span>
+      <span class="badge badge-primary">v0.1.0-dev</span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link active" href="./index.html" data-en="Overview" data-pt="Visão Geral">Overview</a>
+      <a class="nav-link" href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a>
+      <a class="nav-link" href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a>
+      <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates Preview" data-pt="Preview Templates Grafana">Grafana Templates Preview</a>
+    </nav>
+    <div class="controls">
+      <button id="langToggle" class="btn btn-sm">PT-BR</button>
+      <button id="themeToggle" class="btn btn-sm">Light</button>
+      <a class="btn btn-sm btn-primary" href="https://github.com/sangbrl/ephor" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <span class="badge badge-ok">Apache 2.0 &bull; 100% Open Source</span>
+        <span class="badge badge-primary">Self-Hosted &bull; ~350 MB RAM</span>
+        <span class="badge badge-neutral">Zero External CDN</span>
+      </div>
+      <h1 data-en="Observability as Code &amp; Governance for Grafana — in 2 Minutes." data-pt="Observability as Code &amp; Governança para Grafana — em 2 Minutos.">Observability as Code &amp; Governance for Grafana — in 2 Minutes.</h1>
+      <p data-en="Ephor helps SRE, DevOps, and Platform teams leave manual alerts and orphan dashboards behind. Generate native Grafana schemaVersion 42 dashboards, provision bulk Alert Packs, audit multi-cloud governance, detect Git vs Grafana drift, and route incidents safely." data-pt="O Ephor ajuda times de SRE, DevOps e Plataforma a saírem do caos de alertas manuais e dashboards órfãos. Gere dashboards nativos schemaVersion 42, provisione Alert Packs em lote, audite governança multi-cloud, detecte drift Git × Grafana e roteie incidentes com segurança.">Ephor helps SRE, DevOps, and Platform teams leave manual alerts and orphan dashboards behind. Generate native Grafana schemaVersion 42 dashboards, provision bulk Alert Packs, audit multi-cloud governance, detect Git vs Grafana drift, and route incidents safely.</p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn btn-primary" href="./tour.html" data-en="Start Deep Architecture Tour &rarr;" data-pt="Iniciar Tour Aprofundado &rarr;">Start Deep Architecture Tour &rarr;</a>
+        <a class="btn" href="./demo.html" data-en="Explore Interactive UI Demo" data-pt="Explorar Demo Interativa da UI">Explore Interactive UI Demo</a>
+        <a class="btn" href="./grafana-preview.html" data-en="Preview Grafana Dashboards" data-pt="Ver Templates Grafana v42">Preview Grafana Dashboards</a>
+      </div>
+    </section>
+
+    <!-- Key Numbers -->
+    <section class="grid grid-4" style="margin-bottom:24px;">
+      <div class="card">
+        <div class="muted" data-en="CORE MODULES" data-pt="MÓDULOS CORE">CORE MODULES</div>
+        <div class="kpi-num">5</div>
+        <div class="muted" data-en="Onboarding, Packs, Incidents, Audit, RBAC" data-pt="Onboarding, Packs, Incidentes, Auditoria, RBAC">Onboarding, Packs, Incidents, Audit, RBAC</div>
+      </div>
+      <div class="card">
+        <div class="muted" data-en="DASHBOARD TEMPLATES" data-pt="TEMPLATES DE DASHBOARD">DASHBOARD TEMPLATES</div>
+        <div class="kpi-num">41</div>
+        <div class="muted">AWS (10) &bull; Azure (10) &bull; GCP (8) &bull; Prom (10) &bull; Zabbix (3)</div>
+      </div>
+      <div class="card">
+        <div class="muted" data-en="ALERT PACKS" data-pt="ALERT PACKS">ALERT PACKS</div>
+        <div class="kpi-num">41 <span style="font-size:15px; font-weight:600; color:var(--fg-muted);">(112+ rules)</span></div>
+        <div class="muted" data-en="Customizable thresholds &amp; deterministic UIDs" data-pt="Thresholds editáveis e UIDs determinísticos">Customizable thresholds &amp; deterministic UIDs</div>
+      </div>
+      <div class="card">
+        <div class="muted" data-en="PLUGGABLE CONTRACTS" data-pt="CONTRATOS PLUGÁVEIS">PLUGGABLE CONTRACTS</div>
+        <div class="kpi-num">6</div>
+        <div class="muted">Cloud &bull; Git &bull; Notify &bull; Ticketing &bull; Secrets &bull; AI</div>
+      </div>
+    </section>
+
+    <!-- Interactive Demos Hub -->
+    <section class="grid grid-3" style="margin-bottom:24px;">
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+        <div>
+          <span class="badge badge-primary" data-en="Architecture &amp; Internals" data-pt="Arquitetura &amp; Internals">Architecture &amp; Internals</span>
+          <h2 style="margin:10px 0 6px; font-size:17px;" data-en="1. Deep Architecture Tour" data-pt="1. Tour Aprofundado da Arquitetura">1. Deep Architecture Tour</h2>
+          <p class="muted" data-en="Inspect all 6 architectural layers, walk step-by-step through 5 real operational flows, review the security hardening matrix, and search all 41+41 templates." data-pt="Inspecione todas as 6 camadas arquiteturais, percorra passo a passo 5 fluxos reais, revise a matriz de hardening de segurança e pesquise os 41+41 templates.">Inspect all 6 architectural layers, walk step-by-step through 5 real operational flows, review the security hardening matrix, and search all 41+41 templates.</p>
+        </div>
+        <a class="btn btn-primary" href="./tour.html" data-en="Open Tour &rarr;" data-pt="Abrir Tour &rarr;">Open Tour &rarr;</a>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+        <div>
+          <span class="badge badge-ok" data-en="Interactive Sandbox" data-pt="Sandbox Interativo">Interactive Sandbox</span>
+          <h2 style="margin:10px 0 6px; font-size:17px;" data-en="2. Live Ephor UI Demo" data-pt="2. Demo Interativa da UI Ephor">2. Live Ephor UI Demo</h2>
+          <p class="muted" data-en="Test all 5 Ephor tabs right in your browser: switch instances (Production/Staging), switch RBAC roles (Admin/Editor/Viewer), simulate webhooks, open tickets, and preview the A4 PDF &amp; infra templates." data-pt="Teste todas as 5 abas do Ephor direto no navegador: alterne instâncias (Production/Staging), troque perfis RBAC (Admin/Editor/Viewer), simule webhooks, abra tickets e veja o PDF A4 e templates de infra.">Test all 5 Ephor tabs right in your browser: switch instances (Production/Staging), switch RBAC roles (Admin/Editor/Viewer), simulate webhooks, open tickets, and preview the A4 PDF &amp; infra templates.</p>
+        </div>
+        <a class="btn btn-primary" href="./demo.html" data-en="Open UI Demo &rarr;" data-pt="Abrir Demo UI &rarr;">Open UI Demo &rarr;</a>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+        <div>
+          <span class="badge badge-warn" data-en="Grafana schemaVersion 42" data-pt="Grafana schemaVersion 42">Grafana schemaVersion 42</span>
+          <h2 style="margin:10px 0 6px; font-size:17px;" data-en="3. Grafana Dashboards Preview" data-pt="3. Preview de Dashboards Grafana">3. Grafana Dashboards Preview</h2>
+          <p class="muted" data-en="Visualize how Ephor's enriched 8-panel Grafana templates (4 KPI stat panels + 4 timeseries charts) look across AWS, Azure, GCP, Prometheus/K8s, and Zabbix — with native JSON inspection." data-pt="Visualize como os templates enriquecidos de 8 painéis (4 KPIs stat + 4 timeseries) ficam no Grafana em AWS, Azure, GCP, Prometheus/K8s e Zabbix — com inspetor JSON nativo.">Visualize how Ephor's enriched 8-panel Grafana templates (4 KPI stat panels + 4 timeseries charts) look across AWS, Azure, GCP, Prometheus/K8s, and Zabbix — with native JSON inspection.</p>
+        </div>
+        <a class="btn btn-primary" href="./grafana-preview.html" data-en="Open Grafana Preview &rarr;" data-pt="Abrir Preview Grafana &rarr;">Open Grafana Preview &rarr;</a>
+      </div>
+    </section>
+
+    <!-- 2-Minute Quickstart -->
+    <section class="card">
+      <h2 style="margin:0 0 8px; font-size:16px;" data-en="Run Locally in 2 Minutes (DEMO_MODE=true)" data-pt="Rode Localmente em 2 Minutos (DEMO_MODE=true)">Run Locally in 2 Minutes (DEMO_MODE=true)</h2>
+      <p class="muted" style="margin:0 0 12px;" data-en="Boots with a realistic mid-size synthetic company dataset (42 dashboards, 144 alert rules, 25 Notification Policy nodes) before connecting a real Grafana." data-pt="Sobe já populado com dados sintéticos realistas de uma empresa média (42 dashboards, 144 regras de alerta, 25 nós de Notification Policies) antes de conectar um Grafana real.">Boots with a realistic mid-size synthetic company dataset (42 dashboards, 144 alert rules, 25 Notification Policy nodes) before connecting a real Grafana.</p>
+      <pre class="code-block">git clone https://github.com/sangbrl/ephor.git
+cd ephor
+docker compose up -d
+# Open http://localhost:8000
+
+# Or run the standalone CLI:
+ephor audit --instance production --pdf audit-report.pdf
+ephor lint service.yaml --instance production
+ephor diff --instance production</pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Ephor &mdash; Apache 2.0 Open Source &bull; <a href="https://github.com/sangbrl/ephor" target="_blank" rel="noopener">github.com/sangbrl/ephor</a></span>
+  </footer>
+
+  <script src="./assets/site.js"></script>
+  <script>EphorSite.initChrome();</script>
+</body>
+</html>

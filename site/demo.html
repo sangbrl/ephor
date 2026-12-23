@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ephor — Live Interactive UI Demo (EN / PT-BR)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./index.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary)">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/>
+      </svg>
+      <span>Ephor</span>
+      <span id="envBadge" class="badge badge-primary">PROD</span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="./index.html" data-en="Overview" data-pt="Visão Geral">Overview</a>
+      <a class="nav-link" href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a>
+      <a class="nav-link active" href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a>
+      <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates Preview" data-pt="Preview Templates Grafana">Grafana Templates Preview</a>
+    </nav>
+    <div class="controls">
+      <select id="instSel" class="field" style="width:auto; padding:4px 8px; font-size:12px;">
+        <option value="production">Production</option>
+        <option value="staging">Staging (auto-pause)</option>
+        <option value="shared-infra">Shared Infra</option>
+      </select>
+      <select id="roleSel" class="field" style="width:auto; padding:4px 8px; font-size:12px;">
+        <option value="Admin">Role: Admin</option>
+        <option value="Editor">Role: Editor</option>
+        <option value="Viewer">Role: Viewer (read-only)</option>
+      </select>
+      <button id="langToggle" class="btn btn-sm">PT-BR</button>
+      <button id="themeToggle" class="btn btn-sm">Light</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="tabs-bar">
+      <button class="tab-pill active" data-tab="services" data-en="1. Service Onboarding" data-pt="1. Service Onboarding">1. Service Onboarding</button>
+      <button class="tab-pill" data-tab="packs" data-en="2. Alert Packs (41)" data-pt="2. Alert Packs (41)">2. Alert Packs (41)</button>
+      <button class="tab-pill" data-tab="incidents" data-en="3. Incidents" data-pt="3. Incidentes">3. Incidents</button>
+      <button class="tab-pill" data-tab="audit" data-en="4. Governance Audit" data-pt="4. Auditoria">4. Governance Audit</button>
+      <button class="tab-pill" data-tab="access" data-en="5. Access &amp; RBAC" data-pt="5. Acessos &amp; RBAC">5. Access &amp; RBAC</button>
+      <button class="tab-pill" data-tab="pdf" data-en="6. PDF A4 &amp; Infra Templates" data-pt="6. PDF A4 &amp; Templates Infra">6. PDF A4 &amp; Infra Templates</button>
+    </div>
+
+    <!-- TAB 1 -->
+    <section id="tab-services" class="demo-panel grid grid-2">
+      <div class="card">
+        <h2 style="margin:0 0 6px; font-size:15px;" data-en="Service Manifest (YAML → Grafana v42)" data-pt="Manifesto do Serviço (YAML → Grafana v42)">Service Manifest (YAML → Grafana v42)</h2>
+        <p class="muted" style="margin:0 0 10px;" data-en="Pick a template, validate with the blocking linter, and preview native Grafana artifacts." data-pt="Escolha um template, valide com o linter bloqueante e visualize os artefatos nativos.">Pick a template, validate with the blocking linter, and preview native Grafana artifacts.</p>
+        <select id="tplSel" class="field" style="margin-bottom:10px;">
+          <option value="k8s-workload">[PROMETHEUS] HTTP Microservice — Golden Signals (8 panels)</option>
+          <option value="aws-rds">[AWS] RDS / Aurora — Relational Databases (8 panels)</option>
+          <option value="azure-aks">[AZURE] AKS — Managed Kubernetes (8 panels)</option>
+          <option value="gcp-cloud-run">[GCP] Cloud Run — Serverless Containers (8 panels)</option>
+          <option value="zabbix-infra">[ZABBIX] Network Devices — Switches/Routers/FW (8 panels)</option>
+        </select>
+        <textarea id="svcYaml" class="field" rows="10" style="font-family:monospace; font-size:12px;"></textarea>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button id="btnLint" class="btn btn-sm" data-en="Validate (Linter)" data-pt="Validar (Linter)">Validate (Linter)</button>
+          <button id="btnPrSvc" data-edit="1" class="btn btn-sm btn-primary" data-en="Open Pull Request" data-pt="Abrir Pull Request">Open Pull Request</button>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+          <strong style="font-size:15px;" data-en="Generated Native Artifacts" data-pt="Artefatos Nativos Gerados">Generated Native Artifacts</strong>
+          <span id="lintBadge" class="badge badge-ok">Linter PASS — 0 errors</span>
+        </div>
+        <div id="svcPrMsg" class="badge badge-ok hidden" style="margin-bottom:10px;"></div>
+        <pre id="svcOut" class="code-block" style="max-height:360px;"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 2 -->
+    <section id="tab-packs" class="demo-panel hidden grid grid-2">
+      <div class="card">
+        <h2 style="margin:0 0 6px; font-size:15px;" data-en="41 Open Source Alert Packs (112+ Rules)" data-pt="41 Alert Packs Open Source (112+ Regras)">41 Open Source Alert Packs (112+ Rules)</h2>
+        <select id="packSel" class="field" style="margin:10px 0;">
+          <option value="prometheus-node-exporter">[PROMETHEUS] Node Exporter (4 rules/target)</option>
+          <option value="aws-rds">[AWS] RDS / Aurora (4 rules/target)</option>
+          <option value="azure-postgresql">[AZURE] Azure PostgreSQL KQL (3 rules/target)</option>
+          <option value="gcp-cloud-sql">[GCP] Cloud SQL (3 rules/target)</option>
+          <option value="zabbix-infra">[ZABBIX] Network Devices (3 rules/target)</option>
+        </select>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+          <span class="muted" data-en="Custom Primary Threshold Override:" data-pt="Override do Threshold Principal:">Custom Primary Threshold Override:</span>
+          <input id="packThr" class="input" type="number" value="85" style="width:120px;" />
+        </div>
+        <button id="btnGenPack" class="btn btn-sm" data-en="Generate Batch YAML" data-pt="Gerar YAML em Lote">Generate Batch YAML</button>
+        <button id="btnPrPack" data-edit="1" class="btn btn-sm btn-primary" data-en="Open Batch PR" data-pt="Abrir PR em Lote">Open Batch PR</button>
+      </div>
+      <div class="card">
+        <div id="packTitle" style="font-weight:700; margin-bottom:8px;">alerting/packs/platform-sre/prometheus-node-exporter-batch.yaml</div>
+        <pre id="packOut" class="code-block" style="max-height:360px;"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 3 -->
+    <section id="tab-incidents" class="demo-panel hidden">
+      <div class="card" style="margin-bottom:16px; overflow-x:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0; font-size:15px;" data-en="Incident Center (Webhook HTTP 202 + Anti-Storm)" data-pt="Central de Incidentes (Webhook HTTP 202 + Anti-Storm)">Incident Center (Webhook HTTP 202 + Anti-Storm)</h2>
+            <p class="muted" style="margin:2px 0 0;" data-en="Click Open Ticket to test the 1-click ticketing anti-duplicate lock." data-pt="Clique em Open Ticket para testar a trava anti-duplicidade em 1 clique.">Click Open Ticket to test the 1-click ticketing anti-duplicate lock.</p>
+          </div>
+          <button id="btnSimHook" class="btn btn-sm btn-primary" data-en="+ Simulate Grafana Webhook" data-pt="+ Simular Webhook Grafana">+ Simulate Grafana Webhook</button>
+        </div>
+        <table>
+          <thead><tr><th>Status</th><th>Alert</th><th>Team</th><th>Anti-Storm</th><th>Ticket</th><th>Action</th></tr></thead>
+          <tbody id="incBody"></tbody>
+        </table>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <h3 style="margin:0 0 10px; font-size:15px;" data-en="Team Route Catalog (Complete / Partial / Pending)" data-pt="Catálogo de Rotas por Team (Complete / Partial / Pending)">Team Route Catalog (Complete / Partial / Pending)</h3>
+        <table>
+          <thead><tr><th>Team</th><th>Status</th><th>Missing Channels</th><th>Cooldown</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Platform SRE</strong> <code>platform-sre</code></td><td><span class="badge badge-ok">Complete</span></td><td class="muted">Discord</td><td>300s</td></tr>
+            <tr><td><strong>Checkout &amp; Cart</strong> <code>checkout</code></td><td><span class="badge badge-ok">Complete</span></td><td class="muted">Teams, Telegram, Discord</td><td>180s</td></tr>
+            <tr><td><strong>Payments Core</strong> <code>payments</code></td><td><span class="badge badge-warn">Partial</span></td><td class="muted">Teams, Telegram, Discord, Ticketing</td><td>300s</td></tr>
+            <tr><td><strong>Data Platform</strong> <code>data-platform</code></td><td><span class="badge badge-err">Pending</span></td><td class="muted">Slack, Teams, Telegram, Discord, Ticketing</td><td>300s</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4 -->
+    <section id="tab-audit" class="demo-panel hidden">
+      <div id="stickyRem" class="card hidden" style="position:sticky; top:66px; z-index:30; background:var(--primary); color:var(--primary-fg); margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <strong id="stickyTxt">0 items selected</strong>
+        <div style="display:flex; gap:8px;">
+          <button id="btnClearRem" class="btn btn-sm">Clear</button>
+          <button id="btnRemPr" data-edit="1" class="btn btn-sm">Open Remediation PR</button>
+        </div>
+      </div>
+      <div class="grid grid-4" style="margin-bottom:16px;">
+        <div class="card"><div class="muted">GOVERNANCE SCORE</div><div class="kpi-num">71 / 100</div><div class="muted">Native Grafana fields</div></div>
+        <div class="card"><div class="muted">DASHBOARDS</div><div class="kpi-num">42</div><div class="muted">57.1% GitOps &bull; 12 sub</div></div>
+        <div class="card"><div class="muted">ALERT RULES</div><div class="kpi-num">144</div><div class="muted">75% linked &bull; 8 paused</div></div>
+        <div class="card"><div class="muted">POLICY NODES</div><div class="kpi-num">25</div><div class="muted">78 findings</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <h3 style="margin:0 0 10px; font-size:15px;" data-en="Governance Findings (Batch Remediation PR)" data-pt="Achados de Governança (Remediação em Lote via PR)">Governance Findings (Batch Remediation PR)</h3>
+        <table>
+          <thead><tr><th>Severity</th><th>Resource</th><th>Category</th><th>Action</th></tr></thead>
+          <tbody id="findBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 5 -->
+    <section id="tab-access" class="demo-panel hidden">
+      <div class="card" style="overflow-x:auto;">
+        <h2 style="margin:0 0 10px; font-size:15px;" data-en="Immutable Audit Trail (ephor_audit_log)" data-pt="Trilha de Auditoria Imutável (ephor_audit_log)">Immutable Audit Trail (ephor_audit_log)</h2>
+        <table>
+          <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Resource</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 6 -->
+    <section id="tab-pdf" class="demo-panel hidden grid grid-2">
+      <div class="card">
+        <span class="badge badge-primary">Executive PDF A4</span>
+        <h2 style="margin:8px 0 4px; font-size:16px;">EPHOR — Grafana Governance Executive Report</h2>
+        <p class="muted" style="margin:0 0 12px;">Instance: Acme Cloud — Production &bull; Score: <strong>71 / 100</strong></p>
+        <table>
+          <tbody>
+            <tr><td>Dashboards Provisioned (GitOps)</td><td style="text-align:right; font-family:monospace;"><strong>14.3 / 25</strong></td></tr>
+            <tr><td>Alert Rules Provisioned</td><td style="text-align:right; font-family:monospace;"><strong>16.0 / 20</strong></td></tr>
+            <tr><td>Primary Dashboard Tagging</td><td style="text-align:right; font-family:monospace;"><strong>9.0 / 15</strong></td></tr>
+            <tr><td>Alert &rarr; Panel Binding</td><td style="text-align:right; font-family:monospace;"><strong>11.2 / 15</strong></td></tr>
+            <tr><td>Folder Organization</td><td style="text-align:right; font-family:monospace;"><strong>7.6 / 10</strong></td></tr>
+            <tr><td>Legacy/Orphan Hygiene</td><td style="text-align:right; font-family:monospace;"><strong>8.6 / 10</strong></td></tr>
+            <tr><td>Active Alert Health</td><td style="text-align:right; font-family:monospace;"><strong>4.7 / 5</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <span class="badge badge-ok">Hardened Nginx + Helm IRSA</span>
+        <h2 style="margin:8px 0 10px; font-size:16px;">packaging/nginx/ephor.conf</h2>
+        <pre class="code-block">location /api/webhooks/grafana/ {
+  limit_req zone=ephor_webhooks burst=20 nodelay;
+  proxy_set_header X-Forwarded-Email "";
+  proxy_set_header X-Forwarded-Groups "";
+  proxy_pass http://ephor_backend;
+}
+location / {
+  auth_request /oauth2/auth;
+  auth_request_set $email  $upstream_http_x_auth_request_email;
+  auth_request_set $groups $upstream_http_x_auth_request_groups;
+  proxy_set_header X-Forwarded-Email  $email;
+  proxy_set_header X-Forwarded-Groups $groups;
+  proxy_pass http://ephor_backend;
+}</pre>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="./assets/site.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const st = {
+      inst: "production", role: "Admin", rem: new Set(),
+      incidents: [
+        { id: "1", status: "firing", name: "payment-gateway — High 5xx Error Rate", team: "payments", sup: 4, ticket: "" },
+        { id: "2", status: "firing", name: "cart-api — Latency P95 Degraded", team: "checkout", sup: 1, ticket: "GH-4102" },
+        { id: "3", status: "resolved", name: "k8s-nodes — CPU Saturation > 85%", team: "platform-sre", sup: 0, ticket: "GH-4098" },
+      ],
+      logs: [
+        { ts: "2026-12-23T19:45:12", actor: "sre.editor@acme.example.com (Editor)", action: "service.pr_opened", res: "PR#214" },
+        { ts: "2026-12-23T19:30:00", actor: "admin@acme.example.com (Admin)", action: "bootstrap.demo_seed", res: "acme-cloud" },
+      ]
+    };
+
+    function toast(msg) {
+      $("toast").textContent = msg;
+      $("toast").classList.remove("hidden");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => $("toast").classList.add("hidden"), 3000);
+    }
+
+    function syncRole() {
+      const canEdit = st.role !== "Viewer";
+      document.querySelectorAll("[data-edit='1']").forEach((b) => { b.disabled = !canEdit; });
+    }
+
+    function renderService() {
+      const tpl = $("tplSel").value;
+      const isStaging = st.inst === "staging";
+      $("svcYaml").value = `instance_id: ${st.inst}\nenvironment: ${isStaging ? "staging" : "production"}\ntemplate: ${tpl}\nservice: ${tpl}-main\nteam: checkout\n`;
+      $("svcOut").textContent = JSON.stringify({
+        uid: `eph-checkout-8f3c91a42b10`,
+        schemaVersion: 42,
+        editable: true,
+        tags: ["team:checkout", `env:${isStaging ? "staging" : "production"}`, "managed-by:ephor", `template:${tpl}`],
+        panels: "8 panels (4 stat KPIs + 4 timeseries charts, 24-col grid)",
+        alerting: { isPaused: isStaging, binding: "__dashboardUid__ + __panelId__" }
+      }, null, 2);
+    }
+
+    function renderPack() {
+      const pk = $("packSel").value;
+      const thr = $("packThr").value || 85;
+      const isStaging = st.inst === "staging";
+      $("packTitle").textContent = `alerting/packs/platform-sre/${pk}-batch.yaml`;
+      $("packOut").textContent = `apiVersion: 1\ngroups:\n  - name: pack-platform-sre-${pk}\n    rules:\n      - uid: pack-platform-sre-9c2d10af\n        title: "[${pk.toUpperCase()}] target-01 — Primary Rule"\n        isPaused: ${isStaging}\n        threshold: ${thr}\n        annotations:\n          __dashboardUid__: pack-9b14e02a\n          __panelId__: "1"`;
+    }
+
+    function renderIncidents() {
+      const canEdit = st.role !== "Viewer";
+      $("incBody").innerHTML = st.incidents.map((ev) => {
+        const cls = ev.status === "firing" ? "badge-err" : "badge-ok";
+        const ok = ev.status === "firing" && !ev.ticket && canEdit;
+        return `<tr>
+          <td><span class="badge ${cls}">${ev.status.toUpperCase()}</span></td>
+          <td><strong>${ev.name}</strong></td>
+          <td><code>${ev.team}</code></td>
+          <td>${ev.sup ? `<span class="badge badge-warn">${ev.sup} suppressed</span>` : "—"}</td>
+          <td>${ev.ticket ? `<span class="badge badge-ok">${ev.ticket}</span>` : "—"}</td>
+          <td><button class="btn btn-sm btn-primary tk-btn" data-id="${ev.id}" ${ok ? "" : "disabled"}>Open Ticket</button></td>
+        </tr>`;
+      }).join("");
+      document.querySelectorAll(".tk-btn").forEach((b) => b.addEventListener("click", () => {
+        const ev = st.incidents.find((x) => x.id === b.dataset.id);
+        ev.ticket = `GH-${4300 + Math.floor(Math.random() * 400)}`;
+        st.logs.unshift({ ts: new Date().toISOString().slice(0, 19), actor: `${st.role}`, action: "incident.ticket_opened", res: ev.ticket });
+        renderIncidents(); renderLogs();
+        toast(`Ticket ${ev.ticket} created!`);
+      }));
+    }
+
+    function renderFindings() {
+      const rows = [
+        ["f1","high","k8s-nodes — Golden Signals","unprovisioned-gitops"],
+        ["f2","high","Checkout Latency Old","legacy-cleanup"],
+        ["f3","medium","auth-oidc — Detailed View (Drill-down)","sub-dashboard-tags"],
+      ];
+      $("findBody").innerHTML = rows.map(([id, sev, title, cat]) => {
+        const on = st.rem.has(id);
+        return `<tr>
+          <td><span class="badge ${sev === "high" ? "badge-err" : "badge-warn"}">${sev}</span></td>
+          <td><strong>${title}</strong></td>
+          <td><code>${cat}</code></td>
+          <td><button class="btn btn-sm ${on ? "btn-primary" : ""} rem-t" data-id="${id}">${on ? "Included in PR" : "+ Include in PR"}</button></td>
+        </tr>`;
+      }).join("");
+      document.querySelectorAll(".rem-t").forEach((b) => b.addEventListener("click", () => {
+        st.rem.has(b.dataset.id) ? st.rem.delete(b.dataset.id) : st.rem.add(b.dataset.id);
+        $("stickyTxt").textContent = `${st.rem.size} item(s) selected for remediation/${st.inst}/*.yaml`;
+        $("stickyRem").classList.toggle("hidden", st.rem.size === 0);
+        renderFindings();
+      }));
+    }
+
+    function renderLogs() {
+      $("logBody").innerHTML = st.logs.map((l) => `<tr><td class="muted">${l.ts}</td><td>${l.actor}</td><td><code>${l.action}</code></td><td><code>${l.res}</code></td></tr>`).join("");
+    }
+
+    document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("[data-tab]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      document.querySelectorAll(".demo-panel").forEach((p) => p.classList.add("hidden"));
+      $(`tab-${b.dataset.tab}`).classList.remove("hidden");
+    }));
+
+    $("instSel").addEventListener("change", (e) => {
+      st.inst = e.target.value;
+      $("envBadge").textContent = st.inst === "staging" ? "STAGING" : st.inst === "shared-infra" ? "INFRA" : "PROD";
+      renderService(); renderPack();
+    });
+    $("roleSel").addEventListener("change", (e) => { st.role = e.target.value; syncRole(); renderIncidents(); });
+    $("tplSel").addEventListener("change", renderService);
+    $("packSel").addEventListener("change", renderPack);
+    $("btnGenPack").addEventListener("click", renderPack);
+    $("btnLint").addEventListener("click", () => {
+      const bad = $("svcYaml").value.toLowerCase().includes("old");
+      $("lintBadge").className = bad ? "badge badge-err" : "badge badge-ok";
+      $("lintBadge").textContent = bad ? "Linter BLOCKED — EPH005" : "Linter PASS — 0 errors";
+    });
+    $("btnPrSvc").addEventListener("click", () => {
+      const n = 400 + Math.floor(Math.random() * 500);
+      $("svcPrMsg").textContent = `PR #${n} opened — 3 files (dashboard.json, alerting.yaml, terraform.tf)`;
+      $("svcPrMsg").classList.remove("hidden");
+      st.logs.unshift({ ts: new Date().toISOString().slice(0, 19), actor: st.role, action: "service.pr_opened", res: `PR#${n}` });
+      renderLogs(); toast(`PR #${n} opened!`);
+    });
+    $("btnPrPack").addEventListener("click", () => toast("Alert Pack batch PR opened!"));
+    $("btnSimHook").addEventListener("click", () => {
+      st.incidents.unshift({ id: String(Date.now()), status: "firing", name: "payment-gateway — Simulated Spike", team: "payments", sup: 0, ticket: "" });
+      renderIncidents(); toast("Webhook accepted (HTTP 202 Accepted)!");
+    });
+    $("btnClearRem").addEventListener("click", () => { st.rem.clear(); $("stickyRem").classList.add("hidden"); renderFindings(); });
+    $("btnRemPr").addEventListener("click", () => {
+      const c = st.rem.size; st.rem.clear(); $("stickyRem").classList.add("hidden"); renderFindings();
+      toast(`Remediation PR opened (${c} finding(s))!`);
+    });
+
+    EphorSite.initChrome();
+    syncRole(); renderService(); renderPack(); renderIncidents(); renderFindings(); renderLogs();
+  </script>
+</body>
+</html>

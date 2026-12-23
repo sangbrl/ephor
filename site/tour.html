@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ephor — Deep Architecture Tour (EN / PT-BR)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./index.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary)">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/>
+      </svg>
+      <span>Ephor</span>
+      <span class="badge badge-primary">v0.1.0-dev</span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="./index.html" data-en="Overview" data-pt="Visão Geral">Overview</a>
+      <a class="nav-link active" href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a>
+      <a class="nav-link" href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a>
+      <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates Preview" data-pt="Preview Templates Grafana">Grafana Templates Preview</a>
+    </nav>
+    <div class="controls">
+      <button id="langToggle" class="btn btn-sm">PT-BR</button>
+      <button id="themeToggle" class="btn btn-sm">Light</button>
+      <a class="btn btn-sm btn-primary" href="https://github.com/sangbrl/ephor" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div style="margin-bottom:18px;">
+      <h1 style="margin:0 0 6px; font-size:26px;" data-en="Deep Architecture &amp; Operations Tour" data-pt="Tour Aprofundado de Arquitetura &amp; Operação">Deep Architecture &amp; Operations Tour</h1>
+      <p class="muted" style="margin:0;" data-en="Explore how every layer, security guardrail, provider contract, database table, and release workflow works inside Ephor." data-pt="Explore como cada camada, guardrail de segurança, contrato de adapter, tabela do banco e fluxo de release funciona dentro do Ephor.">Explore how every layer, security guardrail, provider contract, database table, and release workflow works inside Ephor.</p>
+    </div>
+
+    <div class="tabs-bar">
+      <button class="tab-pill active" data-section="arch" data-en="1. 6-Layer Architecture &amp; Internals" data-pt="1. Arquitetura em 6 Camadas">1. 6-Layer Architecture &amp; Internals</button>
+      <button class="tab-pill" data-section="flows" data-en="2. 5 End-to-End Flows" data-pt="2. 5 Fluxos Ponta a Ponta">2. 5 End-to-End Flows</button>
+      <button class="tab-pill" data-section="security" data-en="3. Security &amp; Hardening Matrix" data-pt="3. Matriz de Segurança &amp; Hardening">3. Security &amp; Hardening Matrix</button>
+      <button class="tab-pill" data-section="catalog" data-en="4. Catalog (41 Templates + 41 Packs)" data-pt="4. Catálogo (41 Templates + 41 Packs)">4. Catalog (41 Templates + 41 Packs)</button>
+    </div>
+
+    <!-- SECTION 1: ARCHITECTURE -->
+    <section id="sec-arch" class="sec-panel">
+      <div class="grid grid-3" id="archGrid" style="margin-bottom:16px;"></div>
+      <div class="grid grid-2">
+        <div class="card" id="layerDetailCard"></div>
+        <div class="card">
+          <div id="layerSnippetTitle" class="muted" style="font-weight:700; margin-bottom:8px; font-family:monospace;"></div>
+          <pre id="layerSnippetCode" class="code-block"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: 5 STEP-BY-STEP FLOWS -->
+    <section id="sec-flows" class="sec-panel hidden">
+      <div class="tabs-bar" id="flowSelector"></div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+          <div>
+            <h2 id="flowTitle" style="margin:0; font-size:17px;"></h2>
+            <p id="flowSub" class="muted" style="margin:2px 0 0;"></p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button id="btnPrevStep" class="btn btn-sm"></button>
+            <button id="btnNextStep" class="btn btn-sm btn-primary"></button>
+          </div>
+        </div>
+        <div id="stepPills" class="tabs-bar"></div>
+        <div class="grid grid-2">
+          <div class="card" style="background:var(--surface-alt);">
+            <h3 id="stepHeading" style="margin:0 0 8px; font-size:15px;"></h3>
+            <p id="stepExplain" class="muted" style="margin:0 0 12px; font-size:13.5px;"></p>
+            <div id="stepGuards" style="display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--border); padding-top:10px;"></div>
+          </div>
+          <div>
+            <div id="stepCodeLabel" class="muted" style="font-family:monospace; font-weight:700; margin-bottom:6px;"></div>
+            <pre id="stepCode" class="code-block" style="max-height:340px;"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: SECURITY MATRIX -->
+    <section id="sec-security" class="sec-panel hidden">
+      <div class="card" style="overflow-x:auto;">
+        <h2 style="margin:0 0 6px; font-size:17px;" data-en="Production Hardening &amp; Threat Mitigations" data-pt="Hardening de Produção &amp; Mitigações de Ameaças">Production Hardening &amp; Threat Mitigations</h2>
+        <p class="muted" style="margin:0 0 14px;" data-en="Every security control below is enforced in code and covered by automated pytest suites." data-pt="Todos os controles abaixo são aplicados em código e cobertos por testes automatizados em pytest.">Every security control below is enforced in code and covered by automated pytest suites.</p>
+        <table>
+          <thead>
+            <tr>
+              <th data-en="Threat Vector" data-pt="Vetor de Ameaça">Threat Vector</th>
+              <th data-en="Control &amp; Mechanism" data-pt="Controle &amp; Mecanismo">Control &amp; Mechanism</th>
+              <th data-en="HTTP / Enforcement" data-pt="HTTP / Bloqueio">HTTP / Enforcement</th>
+              <th data-en="Source File" data-pt="Arquivo">Source File</th>
+            </tr>
+          </thead>
+          <tbody id="securityBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 4: SEARCHABLE 41 + 41 CATALOG -->
+    <section id="sec-catalog" class="sec-panel hidden">
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+          <div class="tabs-bar" style="margin:0;" id="catFilters"></div>
+          <input id="catSearch" class="input" style="max-width:260px;" placeholder="Search service, ID, category..." />
+        </div>
+        <div id="catalogGrid" class="grid grid-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Ephor &mdash; Apache 2.0 Open Source &bull; <a href="./demo.html" data-en="Try Live UI Demo" data-pt="Testar Demo da UI">Try Live UI Demo</a> &bull; <a href="./grafana-preview.html" data-en="Preview Grafana Templates" data-pt="Ver Templates Grafana">Preview Grafana Templates</a></span>
+  </footer>
+
+  <script src="./assets/site.js"></script>
+  <script>
+    const DATA = {
+      en: {
+        prev: "← Previous",
+        next: "Next Step →",
+        restart: "Restart Flow ↻",
+        searchPh: "Search service, ID, category...",
+        layers: [
+          {
+            id: "edge",
+            name: "1. Nginx + OAuth2 Proxy",
+            short: "Anti-Spoofing, rate limit, OIDC SSO & isolated webhook route.",
+            file: "packaging/nginx/ephor.conf",
+            desc: "Sits in front of FastAPI protecting interactive UI/API with corporate OIDC SSO (Entra ID, Okta, Keycloak, Google, GitHub) while keeping Grafana webhooks isolated.",
+            bullets: [
+              "Anti-Spoofing: explicitly clears client-supplied X-Forwarded-User/Email/Groups before injecting trusted oauth2-proxy headers.",
+              "Isolated Webhook: /api/webhooks/grafana/ bypasses auth_request, enforces limit_req (30r/m burst 20), and delegates HMAC validation to FastAPI.",
+              "Air-Gapped Ready: serves local css/app.min.css and monochrome inline SVGs with zero external CDN requests."
+            ],
+            snippetTitle: "packaging/nginx/ephor.conf (key hardening blocks)",
+            snippet: `location /api/webhooks/grafana/ {\n  limit_req zone=ephor_webhooks burst=20 nodelay;\n  proxy_set_header X-Forwarded-Email "";\n  proxy_set_header X-Forwarded-Groups "";\n  proxy_pass http://ephor_backend;\n}\nlocation / {\n  auth_request /oauth2/auth;\n  auth_request_set $ephor_email  $upstream_http_x_auth_request_email;\n  auth_request_set $ephor_groups $upstream_http_x_auth_request_groups;\n  proxy_set_header X-Forwarded-Email  $ephor_email;\n  proxy_set_header X-Forwarded-Groups $ephor_groups;\n  proxy_pass http://ephor_backend;\n}`
+          },
+          {
+            id: "api",
+            name: "2. FastAPI Core & CLI",
+            short: "All 5 modules, 3-layer RBAC, /health, /metrics & standalone CLI.",
+            file: "backend/app.py • backend/cli.py",
+            desc: "Single Python 3.12 codebase powering both the web API (2 Uvicorn workers, ~350 MB total stack RAM) and the standalone `ephor` CLI for local or CI workflows.",
+            bullets: [
+              "3-Layer RBAC: (1) Adaptive UI disables write buttons for Viewers, (2) FastAPI enforces HTTP 403, (3) check_git_ownership prevents cross-team manifest overwrites.",
+              "OIDC Team Sync: X-Forwarded-Groups automatically maps IdP groups to Ephor Teams; EPHOR_BOOTSTRAP_ADMINS seeds initial Admins.",
+              "Built-in Observability: /health probes PostgreSQL live; /metrics exports Prometheus counters and gauges."
+            ],
+            snippetTitle: "Standalone CLI & Observability Endpoints",
+            snippet: `# Standalone CLI\nephor audit --instance production --pdf report.pdf\nephor lint service.yaml --instance production\nephor diff --instance production --git-dir ./obs-repo\nephor apply service.yaml --instance production --out ./dist\n\n# Prometheus /metrics\nephor_http_requests_total 412\nephor_webhooks_received_total 19\nephor_audit_score{instance="production"} 71`
+          },
+          {
+            id: "core",
+            name: "3. Core Engines (OaC, Audit, Drift, Incidents)",
+            short: "Renderer v42, blocking linter, impartial 0–100 score & GrafanaClient.",
+            file: "backend/core/*",
+            desc: "Clean-room engines turning concise YAML into native Grafana schemaVersion 42 JSON, deterministic alert rules, Terraform HCL, executive A4 PDFs, and drift diffs.",
+            bullets: [
+              "Impartial 0–100 Score: computed strictly from native Grafana fields (25% dash provenance, 20% alert provenance, 15% tags, 15% __dashboardUid__, 10% folders, 10% legacy hygiene, 5% paused health).",
+              "Sub-dashboard Detection: separates linked Drill-down / Detailed View dashboards and recommends parent tag inheritance.",
+              "Live GrafanaClient: when DEMO_MODE=false, queries /api/search, /api/dashboards/uid/{uid}, /api/v1/provisioning/alert-rules, /policies, and /api/teams/search."
+            ],
+            snippetTitle: "Governance Score Formula (backend/core/auditor.py)",
+            snippet: `score = (\n  dash_prov_ratio   * 25.0 +  # GitOps dashboards\n  alert_prov_ratio  * 20.0 +  # GitOps alert rules\n  tag_ratio         * 15.0 +  # >= 2 tags on primary\n  alert_link_ratio  * 15.0 +  # __dashboardUid__ set\n  folder_ratio      * 10.0 +  # Organized outside General\n  clean_name_ratio  * 10.0 +  # No Old/Copy/Test/Backup\n  active_alert_ratio * 5.0    # Active alert health\n)`
+          },
+          {
+            id: "library",
+            name: "4. Declarative Library (41 + 41 YAML)",
+            short: "41 Dashboard Templates & 41 Alert Packs (112+ rules) across 5 providers.",
+            file: "templates/dashboards/ • packs/",
+            desc: "All operational KPI knowledge lives in clean, community-editable YAML files grouped by provider — zero Python edits needed to add a new service.",
+            bullets: [
+              "41 Enriched Dashboard Templates: 4 KPI stat panels (w:6, h:4) + 4 timeseries charts (w:12, h:8) filling 100% of Grafana's 24-column grid.",
+              "41 Alert Packs (112+ rules): AWS (10), Azure (10), GCP (8), Prometheus/K8s (10), Zabbix (3) with editable default thresholds.",
+              "Automated CI verification: test_templates.py renders and validates all 41 templates and 41 packs on every push."
+            ],
+            snippetTitle: "Adding a new service template (YAML only)",
+            snippet: `- id: aws-rds\n  name: "AWS RDS / Aurora — Relational Databases"\n  kpis:   [CPUUtilization, DatabaseConnections, FreeStorageSpace, ReplicaLag]\n  charts: [CPU %, Active Connections, Write Latency, Free Storage]\n  default_alerts:\n    - { name: "{{service}} RDS High CPU", panel_id: 5, threshold: 85 }`
+          },
+          {
+            id: "providers",
+            name: "5. 6 Pluggable Provider Contracts",
+            short: "Cloud, Git, Notify, Ticketing, Secrets & optional AI — swap via env.",
+            file: "backend/providers/*",
+            desc: "Abstract ABC contracts isolate vendor APIs from core logic. Switching GitHub to GitLab or Slack to Teams requires zero code changes.",
+            bullets: [
+              "CloudAuditProvider: AWS (IRSA), Azure (Workload Identity), GCP (WIF), Prometheus/Zabbix.",
+              "GitProvider: GitHub, GitLab, Azure DevOps, Bitbucket.",
+              "NotificationProvider & TicketingProvider: Slack, Teams, Telegram, Discord + Jira, GitHub Issues, Azure Boards, ServiceNow.",
+              "SecretProvider & AIProvider: .env (chmod 600), Vault, AWS SM, Azure KV, GCP SM + Standby / local Ollama / OpenAI / Gemini / Anthropic."
+            ],
+            snippetTitle: "Environment-driven adapter selection",
+            snippet: `EPHOR_GIT_PROVIDER=github          # github | gitlab | azdo | bitbucket\nEPHOR_NOTIFY_PROVIDER=slack        # slack | teams | telegram | discord\nEPHOR_TICKETING_PROVIDER=jira      # jira | github_issues | azdo_boards | servicenow\nEPHOR_SECRET_PROVIDER=vault        # env | vault | aws_sm | azure_kv | gcp_sm\nEPHOR_AI_PROVIDER=disabled         # disabled | ollama | openai | gemini | anthropic`
+          },
+          {
+            id: "data",
+            name: "6. PostgreSQL, Packaging & Helm",
+            short: "7 auto-created tables, daily backup timer, Docker, .deb/.rpm & Helm.",
+            file: "backend/core/db.py • packaging/ • charts/",
+            desc: "Backed by psycopg_pool for PostgreSQL (with SQLite fallback for tests/DEMO_MODE) and automated multi-format releases via GitHub Actions.",
+            bullets: [
+              "7 Auto-Created Tables: ephor_users, ephor_teams, ephor_user_teams, ephor_audit_log, ephor_audit_snapshots, ephor_alert_routes, ephor_alert_events.",
+              "Automated Backups: ephor-pg-backup.timer runs daily pg_dump with 14-day retention.",
+              "Zero-Friction Distribution: Docker multi-arch (amd64/arm64), .deb & .rpm via nfpm, and Helm Chart with IRSA/Workload Identity annotations."
+            ],
+            snippetTitle: "Database Schema (7 tables auto-initialized on boot)",
+            snippet: `ephor_users            (id, email, role, source)\nephor_teams            (id, slug, name, idp_group, grafana_team_id)\nephor_user_teams       (user_id, team_id)\nephor_audit_log        (id, actor_email, action, resource_type, details_json)\nephor_audit_snapshots  (id, instance_id, score, provisioned_pct, created_at)\nephor_alert_routes     (id, instance_id, team_slug, webhooks..., cooldown_seconds)\nephor_alert_events     (id, fingerprint, status, suppressed_count, ticket_id)`
+          }
+        ],
+        flows: [
+          {
+            id: "onboard", btn: "1. Service Onboarding",
+            title: "Flow 1 — Service Onboarding (YAML → Grafana v42 + PR)",
+            sub: "How an engineer creates standardized observability for any of the 41 services in under 1 minute.",
+            steps: [
+              { h: "Step 1: Select Template & Service YAML", exp: "Pick any provider template (e.g. aws-rds, azure-aks, gcp-cloud-run, k8s-workload) and declare service, team, and instance_id.", guards: ["Selecting staging automatically pauses generated alerts (isPaused: true)."], label: "service.yaml", code: "instance_id: production\nenvironment: production\ntemplate: aws-rds\nservice: orders-db-prod\nteam: checkout\ndatasource: cloudwatch-prod" },
+              { h: "Step 2: Blocking Governance Linter", exp: "validator.py blocks cross-instance mistakes (EPH001), environment mismatch (EPH002), legacy titles Old/Copy/Test (EPH005), and disallowed datasources (EPH006).", guards: ["Blocking errors prevent PR creation with HTTP 422."], label: "POST /api/services/lint", code: "{\n  \"valid\": true,\n  \"blocking_errors\": 0,\n  \"warnings\": 0\n}" },
+              { h: "Step 3: Native Grafana v42 + Alerting + Terraform", exp: "renderer.py expands the template into 8 panels (4 KPI stats + 4 timeseries filling 24 columns), deterministic alert UIDs linked via __dashboardUid__/__panelId__, and Terraform HCL.", guards: ["editable: true and explicit per-panel datasource UID."], label: "Generated GitOps Files", code: "dashboards/checkout/orders-db-prod.json   # schemaVersion: 42 (8 panels)\nalerting/checkout/orders-db-prod.yaml     # deterministic UIDs\nterraform/checkout/orders-db-prod.tf      # grafana_dashboard resource" },
+              { h: "Step 4: Team Ownership Check + PR + Audit Trail", exp: "RBAC verifies the Editor owns team 'checkout', opens the PR via GitProvider, and appends an immutable record to ephor_audit_log.", guards: ["Cross-team Editor attempt is blocked with HTTP 403."], label: "ephor_audit_log", code: "action: service.pr_opened\nactor: sre.editor@acme.example.com (Editor)\nresource: pull_request / PR#412\nteam: checkout" }
+            ]
+          },
+          {
+            id: "packs", btn: "2. Alert Packs",
+            title: "Flow 2 — Bulk Alert Packs (1 YAML → Hundreds of Rules)",
+            sub: "How platform teams standardize alerting across dozens of hosts, clusters, or databases at once.",
+            steps: [
+              { h: "Step 1: Choose Provider Alert Pack (41 available)", exp: "Select from 41 provider-native packs (112+ rules) and customize default thresholds inline.", guards: ["Every rule uses deterministic UIDs so re-running never duplicates alerts."], label: "GET /api/packs?provider=aws", code: "count: 10 packs | total_rules: 28\naws-rds: CPU (85%), FreeStorageSpace (10GB), WriteLatency (0.1s), ReplicaLag (30s)" },
+              { h: "Step 2: Inventory YAML → Bulk Provisioning YAML", exp: "Each target in the inventory expands against all rules in the pack, substituting {{target}} and {{threshold}}.", guards: ["50 hosts × 4 rules = 200 validated Grafana rules in 1 YAML file."], label: "alerting/packs/platform-sre/aws-rds-batch.yaml", code: "apiVersion: 1\ngroups:\n  - name: pack-platform-sre-aws-rds\n    rules:\n      - uid: pack-platform-sre-7c81ab22\n        title: \"[AWS-RDS] orders-db-01 — High CPUUtilization\"" },
+              { h: "Step 3: Automated Batch Pull Request", exp: "Validates team ownership, creates a Git branch, commits the batch YAML, opens the PR, and records it in ephor_audit_log.", guards: ["Zero manual alert editing in Grafana UI."], label: "Pull Request", code: "feat(packs): provision 200 rules (aws-rds / platform-sre)" }
+            ]
+          },
+          {
+            id: "incident", btn: "3. Incidents & Webhooks",
+            title: "Flow 3 — Incident Center (Async Webhook HTTP 202 → Ticket)",
+            sub: "How Ephor ingests Grafana webhooks safely, stops alert storms, and prevents duplicate tickets.",
+            steps: [
+              { h: "Step 1: Isolated Ingestion + Fail-Closed HMAC", exp: "Grafana POSTs to /api/webhooks/grafana/{instance}. Nginx skips OIDC auth_request (with rate limiting); FastAPI verifies X-Ephor-Signature via hmac.compare_digest() and returns HTTP 202 immediately.", guards: ["Missing secret or invalid signature -> HTTP 401 (fail-closed)."], label: "HTTP 202 Accepted", code: "POST /api/webhooks/grafana/production\nX-Ephor-Signature: sha256=...\n-> 202 Accepted {\"accepted\": true, \"status\": \"queued\"}" },
+              { h: "Step 2: Deduplication + Anti-Storm Cooldown", exp: "BackgroundTasks deduplicates firing -> resolved by fingerprint. Repeated firings inside the team's cooldown window increment suppressed_count without spamming chat channels.", guards: ["Resolved webhooks automatically close the incident."], label: "ephor_alert_events", code: "fingerprint: fp-pay-5xx-001\nstatus: firing -> resolved\nsuppressed_count: 4 (Anti-Storm active)" },
+              { h: "Step 3: Team Route Catalog + Anti-SSRF", exp: "Looks up ephor_alert_routes for the owning team. Every outbound webhook URL is checked by validate_webhook_url() blocking HTTP, localhost, RFC1918, and 169.254.169.254.", guards: ["Catalog flags Complete / Partial / Pending routes and exact missing channels."], label: "Anti-SSRF Enforcement", code: "https://hooks.slack.com/...       -> ALLOWED\nhttps://169.254.169.254/meta-data -> BLOCKED (HTTP 400)" },
+              { h: "Step 4: 1-Click Ticket with Guardrails", exp: "Creates a ticket via Jira, GitHub Issues, Azure Boards, or ServiceNow and stores ticket_id/ticket_url on the event.", guards: ["Second click -> HTTP 409 Conflict; already resolved alert -> HTTP 400."], label: "POST /api/incidents/{id}/ticket", code: "{\"ticket_id\": \"GH-4210\", \"provider\": \"github_issues\"}" }
+            ]
+          },
+          {
+            id: "audit", btn: "4. Audit, Drift & PDF",
+            title: "Flow 4 — Impartial Governance Audit, Multi-Cloud, Drift & A4 PDF",
+            sub: "Executive visibility plus 1-click batch GitOps remediation.",
+            steps: [
+              { h: "Step 1: Read-Only Collection (Demo or Live GrafanaClient)", exp: "Uses Acme Cloud synthetic data in DEMO_MODE=true, or real read-only Grafana API calls via GrafanaClient in DEMO_MODE=false.", guards: ["Never mutates Grafana directly during audits."], label: "Live Grafana APIs", code: "GET /api/search?type=dash-db\nGET /api/dashboards/uid/{uid}\nGET /api/v1/provisioning/alert-rules\nGET /api/v1/provisioning/policies" },
+              { h: "Step 2: Impartial 0–100 Score & Sub-dashboards", exp: "Scores 7 native Grafana dimensions and detects linked Drill-down / Detailed View sub-dashboards to suggest parent tag inheritance.", guards: ["Zero vendor lock-in: any GitOps workflow scores 100/100."], label: "Audit Output", code: "Governance Score: 71 / 100\nDashboards: 42 (30 primary, 12 sub-dashboards)\nAlert Rules: 144 (75% linked, 8 paused)" },
+              { h: "Step 3: Multi-Cloud Read-Only & Drift Detection", exp: "Runs CloudAuditProvider (AWS IRSA, Azure WI, GCP WIF, Prometheus/Zabbix) with zero static keys and diffs Git manifests vs live Grafana.", guards: ["Snapshots in ephor_audit_snapshots power the score trend chart."], label: "Drift Summary", code: "unmanaged_in_grafana: 46\nmodified_in_grafana: 3\nmissing_in_grafana: 1" },
+              { h: "Step 4: Batch Remediation PR & A4 PDF Export", exp: "Select findings (+ Include in PR) in the sticky bar to generate remediation/<instance>/*.yaml, or export the executive A4 PDF report.", guards: ["AIProvider stays in graceful Standby unless enabled (Ollama local supported)."], label: "remediation/production/legacy-cleanup.yaml", code: "apiVersion: ephor.io/v1alpha1\nkind: RemediationBatch\nactions:\n  - uid: legacy-prod-01\n    action: archive-or-remove-legacy" }
+            ]
+          },
+          {
+            id: "release", btn: "5. Versioning & Release",
+            title: "Flow 5 — SemVer Versioning & 3-Branch Promotion",
+            sub: "How Ephor evolves cleanly from test → staging → main with zero version drift.",
+            steps: [
+              { h: "Step 1: Single Source of Truth (VERSION)", exp: "VERSION (currently 0.1.0-dev) drives pyproject.toml (PEP 440), backend/__init__.py, Chart.yaml, package.json, and nfpm.yaml via scripts/version.py.", guards: ["CI runs `scripts/version.py check` and fails if any file drifts."], label: "scripts/version.py show", code: "SemVer : 0.1.0-dev\nPEP440 : 0.1.0.dev0" },
+              { h: "Step 2: CI Quality Gate on All 3 Branches", exp: "Every push/PR runs version sync check, Ruff lint, 31 pytest suites, CLI smoke test, and Trivy vulnerability scan.", guards: ["Fast-forward promotion ensures identical tested commits."], label: ".github/workflows/ci.yml", code: "1. python3 scripts/version.py check\n2. ruff check backend/ scripts/\n3. pytest -v (31 passed)\n4. ephor audit --instance production" },
+              { h: "Step 3: RC on staging → Stable Release on main", exp: "`bump rc` on staging tags v0.1.0-rc.1 (GitHub Pre-release + Docker :staging without touching :latest). `bump release` on main tags v0.1.0 (Docker multi-arch :latest + .deb/.rpm + Helm OCI).", guards: ["No tags cut yet — ready whenever you decide."], label: "Promotion Flow", code: "test (0.1.0-dev) -> staging (v0.1.0-rc.1) -> main (v0.1.0)" }
+            ]
+          }
+        ],
+        security: [
+          ["Outbound SSRF / Cloud IMDS", "Strict HTTPS-only validation; blocks localhost, .local/.internal, RFC1918, IPv6 private/loopback, and 169.254.169.254 metadata.", "HTTP 400 (SecurityError)", "backend/core/security.py"],
+          ["Identity Header Spoofing", "Nginx clears client X-Forwarded-User/Email/Groups before injecting trusted oauth2-proxy headers.", "Nginx edge strip", "packaging/nginx/ephor.conf"],
+          ["Unauthenticated / Timing Webhook", "Isolated /api/webhooks/grafana/ without OIDC redirect, protected by Nginx limit_req + fail-closed hmac.compare_digest().", "HTTP 401 Fail-Closed", "backend/core/security.py"],
+          ["Malicious ZIP / Path Traversal", "Validates ZIP magic structure, <= 10 MB compressed, <= 50 MB uncompressed (zip-bomb), blocks ../ and non-manifest extensions.", "HTTP 400 Rejected", "backend/core/security.py"],
+          ["Cross-Team IDOR / Git Overwrite", "3-layer RBAC: UI adaptive controls + FastAPI role dependencies + check_git_ownership() verifying team membership.", "HTTP 403 Forbidden", "backend/core/rbac.py"],
+          ["SQL / KQL Injection & XSS", "Parameterized SQL queries, strict identifier & KQL sanitizer, and html.escape() on error messages.", "HTTP 400 / Escaped", "backend/core/security.py"],
+          ["Air-Gapped / External CDN Leak", "Frontend bundles local css/app.min.css and inline monochrome SVGs with zero external CDN dependencies.", "100% Offline", "frontend/"]
+        ]
+      },
+      pt: {
+        prev: "← Anterior",
+        next: "Próximo Passo →",
+        restart: "Reiniciar Fluxo ↻",
+        searchPh: "Buscar serviço, ID, categoria...",
+        layers: [
+          {
+            id: "edge",
+            name: "1. Nginx + OAuth2 Proxy",
+            short: "Anti-Spoofing, rate limit, SSO OIDC e rota de webhook isolada.",
+            file: "packaging/nginx/ephor.conf",
+            desc: "Fica na frente do FastAPI protegendo UI e API com SSO corporativo (Entra ID, Okta, Keycloak, Google, GitHub) enquanto mantém webhooks do Grafana isolados.",
+            bullets: [
+              "Anti-Spoofing: limpa explicitamente X-Forwarded-User/Email/Groups vindos do cliente antes de injetar os headers confiáveis do oauth2-proxy.",
+              "Webhook Isolado: /api/webhooks/grafana/ não usa auth_request (não cai no login OIDC), aplica limit_req (30r/m burst 20) e valida HMAC no backend.",
+              "Pronto para Air-Gapped: serve css/app.min.css local e SVGs inline monocromáticos com zero requisições a CDNs externas."
+            ],
+            snippetTitle: "packaging/nginx/ephor.conf (blocos de hardening)",
+            snippet: `location /api/webhooks/grafana/ {\n  limit_req zone=ephor_webhooks burst=20 nodelay;\n  proxy_set_header X-Forwarded-Email "";\n  proxy_set_header X-Forwarded-Groups "";\n  proxy_pass http://ephor_backend;\n}\nlocation / {\n  auth_request /oauth2/auth;\n  auth_request_set $ephor_email  $upstream_http_x_auth_request_email;\n  auth_request_set $ephor_groups $upstream_http_x_auth_request_groups;\n  proxy_set_header X-Forwarded-Email  $ephor_email;\n  proxy_set_header X-Forwarded-Groups $ephor_groups;\n  proxy_pass http://ephor_backend;\n}`
+          },
+          {
+            id: "api",
+            name: "2. FastAPI Core & CLI",
+            short: "Todas as 5 abas, RBAC 3 camadas, /health, /metrics e CLI standalone.",
+            file: "backend/app.py • backend/cli.py",
+            desc: "Única base Python 3.12 alimentando tanto a API Web (2 workers Uvicorn, ~350 MB RAM na stack completa) quanto a CLI `ephor` para uso local ou CI.",
+            bullets: [
+              "RBAC em 3 Camadas: (1) UI desabilita escrita para Viewer, (2) API retorna HTTP 403, (3) check_git_ownership impede Editor de sobrescrever manifestos de outro Team.",
+              "Team Sync OIDC: X-Forwarded-Groups mapeia grupos do IdP direto para os Teams do Ephor; EPHOR_BOOTSTRAP_ADMINS define os Admins iniciais.",
+              "Observabilidade Própria: /health faz probe real no PostgreSQL; /metrics expõe contadores e gauges no formato Prometheus."
+            ],
+            snippetTitle: "CLI Standalone & Endpoints de Observabilidade",
+            snippet: `# CLI Standalone\nephor audit --instance production --pdf report.pdf\nephor lint service.yaml --instance production\nephor diff --instance production --git-dir ./obs-repo\nephor apply service.yaml --instance production --out ./dist\n\n# Prometheus /metrics\nephor_http_requests_total 412\nephor_webhooks_received_total 19\nephor_audit_score{instance="production"} 71`
+          },
+          {
+            id: "core",
+            name: "3. Motores Core (OaC, Audit, Drift, Incidentes)",
+            short: "Renderer v42, linter bloqueante, score imparcial 0–100 e GrafanaClient.",
+            file: "backend/core/*",
+            desc: "Motores clean-room que transformam YAML enxuto em JSON nativo schemaVersion 42, regras de alerta determinísticas, Terraform HCL, PDF A4 executivo e diff de drift.",
+            bullets: [
+              "Score Imparcial 0–100: calculado apenas sobre campos nativos do Grafana (25% provenance dash, 20% provenance alerta, 15% tags, 15% __dashboardUid__, 10% pastas, 10% higiene legados, 5% saúde pausados).",
+              "Detecção de Sub-dashboards: separa dashboards Drill-down / Detailed View vinculados e recomenda herança de tags do pai.",
+              "GrafanaClient Real: com DEMO_MODE=false, consulta /api/search, /api/dashboards/uid/{uid}, /api/v1/provisioning/alert-rules, /policies e /api/teams/search."
+            ],
+            snippetTitle: "Fórmula do Score de Governança (backend/core/auditor.py)",
+            snippet: `score = (\n  dash_prov_ratio   * 25.0 +  # Dashboards GitOps\n  alert_prov_ratio  * 20.0 +  # Alertas GitOps\n  tag_ratio         * 15.0 +  # >= 2 tags nos principais\n  alert_link_ratio  * 15.0 +  # __dashboardUid__ vinculado\n  folder_ratio      * 10.0 +  # Fora da pasta General\n  clean_name_ratio  * 10.0 +  # Sem Old/Copy/Test/Backup\n  active_alert_ratio * 5.0    # Saúde de alertas ativos\n)`
+          },
+          {
+            id: "library",
+            name: "4. Biblioteca Declarativa (41 + 41 YAML)",
+            short: "41 Dashboard Templates e 41 Alert Packs (112+ regras) em 5 provedores.",
+            file: "templates/dashboards/ • packs/",
+            desc: "Todo o catálogo de KPIs de mercado vive em arquivos YAML limpos por provedor — basta adicionar um bloco YAML para suportar um novo serviço.",
+            bullets: [
+              "41 Templates Enriquecidos: 4 painéis KPI stat (w:6, h:4) + 4 gráficos timeseries (w:12, h:8) preenchendo 100% da grid de 24 colunas.",
+              "41 Alert Packs (112+ regras): AWS (10), Azure (10), GCP (8), Prometheus/K8s (10), Zabbix (3) com thresholds padrão editáveis.",
+              "Garantia no CI: test_templates.py renderiza e valida todos os 41 templates e 41 packs a cada commit."
+            ],
+            snippetTitle: "Adicionando um novo template de serviço (apenas YAML)",
+            snippet: `- id: aws-rds\n  name: "AWS RDS / Aurora — Relational Databases"\n  kpis:   [CPUUtilization, DatabaseConnections, FreeStorageSpace, ReplicaLag]\n  charts: [CPU %, Active Connections, Write Latency, Free Storage]\n  default_alerts:\n    - { name: "{{service}} RDS High CPU", panel_id: 5, threshold: 85 }`
+          },
+          {
+            id: "providers",
+            name: "5. 6 Contratos de Adapters Plugáveis",
+            short: "Cloud, Git, Notify, Ticketing, Secrets e AI — troca via variável de ambiente.",
+            file: "backend/providers/*",
+            desc: "Contratos abstratos (ABC) isolam APIs de terceiros do núcleo. Trocar GitHub por GitLab ou Slack por Teams exige zero alteração de código.",
+            bullets: [
+              "CloudAuditProvider: AWS (IRSA), Azure (Workload Identity), GCP (WIF), Prometheus/Zabbix.",
+              "GitProvider: GitHub, GitLab, Azure DevOps, Bitbucket.",
+              "NotificationProvider & TicketingProvider: Slack, Teams, Telegram, Discord + Jira, GitHub Issues, Azure Boards, ServiceNow.",
+              "SecretProvider & AIProvider: .env (chmod 600), Vault, AWS SM, Azure KV, GCP SM + Standby / Ollama local / OpenAI / Gemini / Anthropic."
+            ],
+            snippetTitle: "Seleção de adapters via variáveis de ambiente",
+            snippet: `EPHOR_GIT_PROVIDER=github          # github | gitlab | azdo | bitbucket\nEPHOR_NOTIFY_PROVIDER=slack        # slack | teams | telegram | discord\nEPHOR_TICKETING_PROVIDER=jira      # jira | github_issues | azdo_boards | servicenow\nEPHOR_SECRET_PROVIDER=vault        # env | vault | aws_sm | azure_kv | gcp_sm\nEPHOR_AI_PROVIDER=disabled         # disabled | ollama | openai | gemini | anthropic`
+          },
+          {
+            id: "data",
+            name: "6. PostgreSQL, Empacotamento & Helm",
+            short: "7 tabelas auto-criadas, backup diário, Docker, .deb/.rpm e Helm Chart.",
+            file: "backend/core/db.py • packaging/ • charts/",
+            desc: "Persistência enxuta com psycopg_pool no PostgreSQL (fallback SQLite para testes/DEMO_MODE) e releases automatizados multi-formato no GitHub Actions.",
+            bullets: [
+              "7 Tabelas Auto-Criadas: ephor_users, ephor_teams, ephor_user_teams, ephor_audit_log, ephor_audit_snapshots, ephor_alert_routes, ephor_alert_events.",
+              "Backup Automatizado: ephor-pg-backup.timer roda pg_dump diário com retenção de 14 dias.",
+              "Distribuição Sem Fricção: Docker multi-arch (amd64/arm64), .deb e .rpm via nfpm e Helm Chart com anotações IRSA/Workload Identity."
+            ],
+            snippetTitle: "Schema do Banco (7 tabelas criadas automaticamente no boot)",
+            snippet: `ephor_users            (id, email, role, source)\nephor_teams            (id, slug, name, idp_group, grafana_team_id)\nephor_user_teams       (user_id, team_id)\nephor_audit_log        (id, actor_email, action, resource_type, details_json)\nephor_audit_snapshots  (id, instance_id, score, provisioned_pct, created_at)\nephor_alert_routes     (id, instance_id, team_slug, webhooks..., cooldown_seconds)\nephor_alert_events     (id, fingerprint, status, suppressed_count, ticket_id)`
+          }
+        ],
+        flows: [
+          {
+            id: "onboard", btn: "1. Service Onboarding",
+            title: "Fluxo 1 — Service Onboarding (YAML → Grafana v42 + PR)",
+            sub: "Como um engenheiro cria observabilidade padronizada para qualquer um dos 41 serviços em menos de 1 minuto.",
+            steps: [
+              { h: "Passo 1: Escolha do Template & Manifesto YAML", exp: "Escolha qualquer template de provedor (ex.: aws-rds, azure-aks, gcp-cloud-run, k8s-workload) e informe service, team e instance_id.", guards: ["Selecionar staging pausa automaticamente os alertas (isPaused: true)."], label: "service.yaml", code: "instance_id: production\nenvironment: production\ntemplate: aws-rds\nservice: orders-db-prod\nteam: checkout\ndatasource: cloudwatch-prod" },
+              { h: "Passo 2: Linter de Governança Bloqueante", exp: "validator.py bloqueia instância incorreta (EPH001), divergência de ambiente (EPH002), nomes legados Old/Copy/Test (EPH005) e datasources proibidos (EPH006).", guards: ["Erros bloqueantes impedem abrir PR com HTTP 422."], label: "POST /api/services/lint", code: "{\n  \"valid\": true,\n  \"blocking_errors\": 0,\n  \"warnings\": 0\n}" },
+              { h: "Passo 3: Grafana v42 + Alerting + Terraform", exp: "renderer.py expande o template em 8 painéis (4 KPI stats + 4 timeseries fechando 24 colunas), alertas com UID determinístico + __dashboardUid__/__panelId__, e Terraform.", guards: ["editable: true e datasource explícito painel a painel."], label: "Arquivos GitOps Gerados", code: "dashboards/checkout/orders-db-prod.json   # schemaVersion: 42 (8 panels)\nalerting/checkout/orders-db-prod.yaml     # UIDs determinísticos\nterraform/checkout/orders-db-prod.tf      # resource grafana_dashboard" },
+              { h: "Passo 4: Checagem de Ownership + PR + Audit Log", exp: "RBAC confirma que o Editor pertence ao team 'checkout', abre o PR via GitProvider e grava o registro imutável em ephor_audit_log.", guards: ["Tentativa em team de terceiros retorna HTTP 403."], label: "ephor_audit_log", code: "action: service.pr_opened\nactor: sre.editor@acme.example.com (Editor)\nresource: pull_request / PR#412\nteam: checkout" }
+            ]
+          },
+          {
+            id: "packs", btn: "2. Alert Packs",
+            title: "Fluxo 2 — Alert Packs em Lote (1 YAML → Centenas de Regras)",
+            sub: "Como times de plataforma aplicam padrões de alerta em dezenas de hosts, clusters ou bancos de uma vez.",
+            steps: [
+              { h: "Passo 1: Escolha do Alert Pack (41 disponíveis)", exp: "Selecione entre 41 packs nativos (112+ regras) e personalize os thresholds padrão inline.", guards: ["UIDs determinísticos garantem idempotência sem duplicar alertas."], label: "GET /api/packs?provider=aws", code: "count: 10 packs | total_rules: 28\naws-rds: CPU (85%), FreeStorageSpace (10GB), WriteLatency (0.1s), ReplicaLag (30s)" },
+              { h: "Passo 2: Inventário YAML → Provisioning em Lote", exp: "Cada target do inventário expande contra todas as regras do pack substituindo {{target}} e {{threshold}}.", guards: ["50 servidores × 4 regras = 200 regras válidas em 1 arquivo YAML."], label: "alerting/packs/platform-sre/aws-rds-batch.yaml", code: "apiVersion: 1\ngroups:\n  - name: pack-platform-sre-aws-rds\n    rules:\n      - uid: pack-platform-sre-7c81ab22\n        title: \"[AWS-RDS] orders-db-01 — High CPUUtilization\"" },
+              { h: "Passo 3: Pull Request Automatizado", exp: "Valida ownership do team, cria branch no Git, commita o YAML em lote, abre o PR e registra na trilha de auditoria.", guards: ["Zero criação manual de alertas na interface do Grafana."], label: "Pull Request", code: "feat(packs): provision 200 rules (aws-rds / platform-sre)" }
+            ]
+          },
+          {
+            id: "incident", btn: "3. Incidentes & Webhooks",
+            title: "Fluxo 3 — Central de Incidentes (Webhook HTTP 202 → Ticket)",
+            sub: "Como o Ephor recebe webhooks com segurança, evita Alert Storm e impede tickets duplicados.",
+            steps: [
+              { h: "Passo 1: Ingestão Isolada + HMAC Fail-Closed", exp: "Grafana envia POST para /api/webhooks/grafana/{instance}. Nginx libera sem OIDC (com rate limit); FastAPI valida X-Ephor-Signature com hmac.compare_digest() e responde HTTP 202.", guards: ["Sem secret ou assinatura inválida -> HTTP 401 (fail-closed)."], label: "HTTP 202 Accepted", code: "POST /api/webhooks/grafana/production\nX-Ephor-Signature: sha256=...\n-> 202 Accepted {\"accepted\": true, \"status\": \"queued\"}" },
+              { h: "Passo 2: Deduplicação + Cooldown Anti-Storm", exp: "BackgroundTasks deduplica firing -> resolved por fingerprint. Disparos repetidos dentro do cooldown do Team incrementam suppressed_count sem inundar o chat.", guards: ["Webhook resolved encerra o incidente automaticamente."], label: "ephor_alert_events", code: "fingerprint: fp-pay-5xx-001\nstatus: firing -> resolved\nsuppressed_count: 4 (Anti-Storm ativo)" },
+              { h: "Passo 3: Catálogo de Rotas + Anti-SSRF", exp: "Busca ephor_alert_routes do Team. Toda URL de webhook passa por validate_webhook_url() bloqueando HTTP, localhost, RFC1918 e 169.254.169.254.", guards: ["Catálogo exibe status Complete / Partial / Pending e canais faltantes."], label: "Bloqueio Anti-SSRF", code: "https://hooks.slack.com/...       -> PERMITIDO\nhttps://169.254.169.254/meta-data -> BLOQUEADO (HTTP 400)" },
+              { h: "Passo 4: Ticket em 1 Clique com Travas", exp: "Abre o chamado via Jira, GitHub Issues, Azure Boards ou ServiceNow e persiste ticket_id/ticket_url no evento.", guards: ["2º clique -> HTTP 409 Conflict; alerta já resolved -> HTTP 400."], label: "POST /api/incidents/{id}/ticket", code: "{\"ticket_id\": \"GH-4210\", \"provider\": \"github_issues\"}" }
+            ]
+          },
+          {
+            id: "audit", btn: "4. Auditoria, Drift & PDF",
+            title: "Fluxo 4 — Auditoria Imparcial, Multi-Cloud, Drift & PDF A4",
+            sub: "Visibilidade executiva + remediação em lote via Pull Request.",
+            steps: [
+              { h: "Passo 1: Coleta Read-Only (Demo ou GrafanaClient Real)", exp: "Usa os dados sintéticos da Acme Cloud em DEMO_MODE=true, ou a API real do Grafana read-only via GrafanaClient em DEMO_MODE=false.", guards: ["Nunca altera o Grafana diretamente durante auditorias."], label: "APIs Grafana Consultadas", code: "GET /api/search?type=dash-db\nGET /api/dashboards/uid/{uid}\nGET /api/v1/provisioning/alert-rules\nGET /api/v1/provisioning/policies" },
+              { h: "Passo 2: Score Imparcial 0–100 & Sub-dashboards", exp: "Avalia 7 dimensões nativas do Grafana e separa sub-dashboards Drill-down / Detailed View sugerindo herança de tags do pai.", guards: ["Sem viés proprietário: qualquer GitOps bem feito pontua 100/100."], label: "Resultado da Auditoria", code: "Governance Score: 71 / 100\nDashboards: 42 (30 primary, 12 sub-dashboards)\nAlert Rules: 144 (75% linked, 8 paused)" },
+              { h: "Passo 3: Multi-Cloud Read-Only & Drift Detection", exp: "Roda CloudAuditProvider (AWS IRSA, Azure WI, GCP WIF, Prometheus/Zabbix) sem static secrets e compara Git × Grafana ao vivo.", guards: ["Snapshots em ephor_audit_snapshots alimentam o gráfico de evolução."], label: "Resumo de Drift", code: "unmanaged_in_grafana: 46\nmodified_in_grafana: 3\nmissing_in_grafana: 1" },
+              { h: "Passo 4: PR de Remediação em Lote & PDF A4", exp: "Selecione achados (+ Include in PR) na barra sticky para gerar remediation/<instance>/*.yaml, ou exporte o PDF A4 executivo.", guards: ["AIProvider fica em Standby elegante quando desabilitado (suporta Ollama local)."], label: "remediation/production/legacy-cleanup.yaml", code: "apiVersion: ephor.io/v1alpha1\nkind: RemediationBatch\nactions:\n  - uid: legacy-prod-01\n    action: archive-or-remove-legacy" }
+            ]
+          },
+          {
+            id: "release", btn: "5. Versionamento & Release",
+            title: "Fluxo 5 — Versionamento SemVer & Promoção de Branches",
+            sub: "Como o Ephor evolui com segurança de test → staging → main sem dessincronizar versões.",
+            steps: [
+              { h: "Passo 1: Fonte Única de Verdade (VERSION)", exp: "VERSION (hoje 0.1.0-dev) sincroniza pyproject.toml (PEP 440), backend/__init__.py, Chart.yaml, package.json e nfpm.yaml via scripts/version.py.", guards: ["CI executa `scripts/version.py check` e barra qualquer divergência."], label: "scripts/version.py show", code: "SemVer : 0.1.0-dev\nPEP440 : 0.1.0.dev0" },
+              { h: "Passo 2: Quality Gate no CI nas 3 Branches", exp: "Todo push/PR roda check de versão, Ruff lint, 31 testes pytest, smoke test da CLI e Trivy scan.", guards: ["Fast-forward garante o mesmo commit testado em staging e prod."], label: ".github/workflows/ci.yml", code: "1. python3 scripts/version.py check\n2. ruff check backend/ scripts/\n3. pytest -v (31 passed)\n4. ephor audit --instance production" },
+              { h: "Passo 3: RC em staging → Release Estável em main", exp: "`bump rc` em staging cria v0.1.0-rc.1 (Pre-release + Docker :staging sem mover :latest). `bump release` em main cria v0.1.0 (Docker multi-arch :latest + .deb/.rpm + Helm OCI).", guards: ["Nenhuma tag cortada ainda — tudo pronto para quando você quiser."], label: "Fluxo de Promoção", code: "test (0.1.0-dev) -> staging (v0.1.0-rc.1) -> main (v0.1.0)" }
+            ]
+          }
+        ],
+        security: [
+          ["SSRF de Saída / IMDS Cloud", "Apenas HTTPS permitido; bloqueia localhost, .local/.internal, RFC1918, IPv6 privado/loopback e metadados 169.254.169.254.", "HTTP 400 (SecurityError)", "backend/core/security.py"],
+          ["Spoofing de Headers de Identidade", "Nginx limpa X-Forwarded-User/Email/Groups vindos do cliente antes de injetar headers confiáveis do oauth2-proxy.", "Strip na borda Nginx", "packaging/nginx/ephor.conf"],
+          ["Webhook Não Autenticado / Timing", "Rota /api/webhooks/grafana/ isolada sem OIDC, protegida por limit_req + hmac.compare_digest() fail-closed.", "HTTP 401 Fail-Closed", "backend/core/security.py"],
+          ["ZIP Malicioso / Path Traversal", "Valida estrutura ZIP, <= 10 MB comprimido, <= 50 MB descomprimido (anti-zip-bomb), bloqueia ../ e extensões executáveis.", "HTTP 400 Rejeitado", "backend/core/security.py"],
+          ["IDOR Entre Times / Sobrescrita Git", "RBAC em 3 camadas: UI adaptativa + validação FastAPI + check_git_ownership() garantindo posse do Team.", "HTTP 403 Forbidden", "backend/core/rbac.py"],
+          ["SQL / KQL Injection & XSS", "Queries SQL parametrizadas, sanitizador estrito de identificadores/KQL e html.escape() em mensagens de erro.", "HTTP 400 / Escaped", "backend/core/security.py"],
+          ["Vazamento em Rede Air-Gapped", "Frontend empacota css/app.min.css local e SVGs inline monocromáticos com zero dependência de CDN externa.", "100% Offline", "frontend/"]
+        ]
+      }
+    };
+
+    const CATALOG = [
+      ["aws","aws-ec2","Compute","AWS EC2 — Compute Instances"],["aws","aws-rds","Databases","AWS RDS / Aurora"],
+      ["aws","aws-eks","Containers","AWS EKS — Kubernetes"],["aws","aws-lambda","Serverless","AWS Lambda"],
+      ["aws","aws-alb","Networking","AWS Application Load Balancer"],["aws","aws-sqs","Messaging","AWS SQS & DLQ"],
+      ["aws","aws-dynamodb","Databases","AWS DynamoDB"],["aws","aws-elasticache","Caching","AWS ElastiCache Redis/Valkey"],
+      ["aws","aws-s3","Storage","AWS S3 Object Storage"],["aws","aws-ecs","Containers","AWS ECS Fargate"],
+      ["azure","azure-aks","Containers","Azure AKS — Kubernetes"],["azure","azure-app-service","Compute","Azure App Service"],
+      ["azure","azure-postgresql","Databases","Azure PostgreSQL Flexible"],["azure","azure-sql","Databases","Azure SQL Database"],
+      ["azure","azure-app-gateway","Networking","Azure App Gateway / WAF"],["azure","azure-service-bus","Messaging","Azure Service Bus"],
+      ["azure","azure-functions","Serverless","Azure Functions"],["azure","azure-cosmosdb","Databases","Azure Cosmos DB"],
+      ["azure","azure-redis","Caching","Azure Cache for Redis"],["azure","azure-storage","Storage","Azure Storage Accounts"],
+      ["gcp","gcp-gke","Containers","GCP GKE — Kubernetes"],["gcp","gcp-cloud-run","Serverless","GCP Cloud Run"],
+      ["gcp","gcp-cloud-sql","Databases","GCP Cloud SQL"],["gcp","gcp-gce","Compute","GCP Compute Engine VMs"],
+      ["gcp","gcp-pubsub","Messaging","GCP Cloud Pub/Sub"],["gcp","gcp-cloud-load-balancer","Networking","GCP Cloud Load Balancing"],
+      ["gcp","gcp-bigquery","Analytics","GCP BigQuery"],["gcp","gcp-memorystore","Caching","GCP Memorystore Redis"],
+      ["prometheus","k8s-workload","Applications","HTTP Microservice — Golden Signals"],["prometheus","kubernetes-cadvisor","Containers","Kubernetes Cluster & cAdvisor"],
+      ["prometheus","prometheus-node-exporter","Infrastructure","Linux Host — Node Exporter"],["prometheus","postgresql-mysql","Databases","PostgreSQL Database"],
+      ["prometheus","mysql-mariadb","Databases","MySQL / MariaDB"],["prometheus","redis-valkey","Caching","Redis / Valkey"],
+      ["prometheus","kafka-streaming","Messaging","Apache Kafka"],["prometheus","nginx-ingress","Networking","NGINX / K8s Ingress"],
+      ["prometheus","rabbitmq-broker","Messaging","RabbitMQ Broker"],["prometheus","prometheus-blackbox","Synthetic","Blackbox HTTP & TLS Probes"],
+      ["zabbix","zabbix-infra","Networking","Zabbix Network Devices (FW/Switch)"],["zabbix","zabbix-host","Infrastructure","Zabbix Linux/Windows Host"],
+      ["zabbix","zabbix-vmware-hypervisor","Virtualization","Zabbix VMware ESXi Hypervisor"]
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    let activeLayer = "edge";
+    let activeFlowIdx = 0;
+    let activeStepIdx = 0;
+    let activeProv = "all";
+
+    function dict() { return DATA[EphorSite.lang === "pt" ? "pt" : "en"]; }
+
+    function renderArch() {
+      const d = dict();
+      $("archGrid").innerHTML = d.layers.map((l) => `
+        <button class="card card-interactive ${l.id === activeLayer ? "card-selected" : ""}" data-lid="${l.id}">
+          <div style="font-weight:700; font-size:14.5px; margin-bottom:4px;">${l.name}</div>
+          <div class="muted" style="margin-bottom:6px;">${l.short}</div>
+          <code style="font-size:11.5px; color:var(--primary);">${l.file}</code>
+        </button>`).join("");
+      document.querySelectorAll("[data-lid]").forEach((b) => b.addEventListener("click", () => { activeLayer = b.dataset.lid; renderArch(); }));
+
+      const cur = d.layers.find((x) => x.id === activeLayer) || d.layers[0];
+      $("layerDetailCard").innerHTML = `
+        <h3 style="margin:0 0 6px; font-size:16px;">${cur.name}</h3>
+        <p class="muted" style="margin:0 0 10px; font-size:13.5px;">${cur.desc}</p>
+        <ul style="margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:13px;">
+          ${cur.bullets.map((b) => `<li>${b}</li>`).join("")}
+        </ul>`;
+      $("layerSnippetTitle").textContent = cur.snippetTitle;
+      $("layerSnippetCode").textContent = cur.snippet;
+    }
+
+    function renderFlows() {
+      const d = dict();
+      $("flowSelector").innerHTML = d.flows.map((f, idx) => `
+        <button class="tab-pill ${idx === activeFlowIdx ? "active" : ""}" data-fidx="${idx}">${f.btn}</button>`).join("");
+      document.querySelectorAll("[data-fidx]").forEach((b) => b.addEventListener("click", () => {
+        activeFlowIdx = Number(b.dataset.fidx);
+        activeStepIdx = 0;
+        renderFlows();
+      }));
+
+      const f = d.flows[activeFlowIdx];
+      const s = f.steps[activeStepIdx];
+      $("flowTitle").textContent = f.title;
+      $("flowSub").textContent = f.sub;
+      $("stepPills").innerHTML = f.steps.map((st, idx) => `
+        <button class="tab-pill ${idx === activeStepIdx ? "active" : ""}" style="font-size:12px; padding:4px 10px;" data-sidx="${idx}">${idx + 1}. ${st.h.replace(/^(Step|Passo) \d+:\s*/, "")}</button>`).join("");
+      document.querySelectorAll("[data-sidx]").forEach((b) => b.addEventListener("click", () => { activeStepIdx = Number(b.dataset.sidx); renderFlows(); }));
+
+      $("stepHeading").textContent = s.h;
+      $("stepExplain").textContent = s.exp;
+      $("stepGuards").innerHTML = s.guards.map((g) => `<span class="badge badge-ok">&#10003; ${g}</span>`).join("");
+      $("stepCodeLabel").textContent = s.label;
+      $("stepCode").textContent = s.code;
+      $("btnPrevStep").textContent = d.prev;
+      $("btnPrevStep").disabled = activeStepIdx === 0;
+      $("btnNextStep").textContent = activeStepIdx === f.steps.length - 1 ? d.restart : d.next;
+    }
+
+    function renderSecurity() {
+      const d = dict();
+      $("securityBody").innerHTML = d.security.map(([vec, ctrl, enf, file]) => `
+        <tr>
+          <td><strong>${vec}</strong></td>
+          <td class="muted">${ctrl}</td>
+          <td><span class="badge badge-ok">${enf}</span></td>
+          <td><code>${file}</code></td>
+        </tr>`).join("");
+    }
+
+    function renderCatalog() {
+      const d = dict();
+      $("catSearch").placeholder = d.searchPh;
+      const provs = [["all","All (41)"],["aws","AWS (10)"],["azure","Azure (10)"],["gcp","GCP (8)"],["prometheus","Prometheus/K8s (10)"],["zabbix","Zabbix (3)"]];
+      $("catFilters").innerHTML = provs.map(([k, lbl]) => `
+        <button class="tab-pill ${k === activeProv ? "active" : ""}" style="font-size:12px; padding:5px 10px;" data-prov="${k}">${lbl}</button>`).join("");
+      document.querySelectorAll("[data-prov]").forEach((b) => b.addEventListener("click", () => { activeProv = b.dataset.prov; renderCatalog(); }));
+
+      const q = ($("catSearch").value || "").trim().toLowerCase();
+      const filtered = CATALOG.filter(([p, id, cat, name]) => {
+        if (activeProv !== "all" && p !== activeProv) return false;
+        if (!q) return true;
+        return `${p} ${id} ${cat} ${name}`.toLowerCase().includes(q);
+      });
+      $("catalogGrid").innerHTML = filtered.map(([p, id, cat, name]) => `
+        <div class="card" style="padding:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+            <code style="font-weight:700; color:var(--primary);">${id}</code>
+            <span class="badge badge-neutral">${p.toUpperCase()} &bull; ${cat}</span>
+          </div>
+          <div style="font-weight:700; margin-bottom:4px;">${name}</div>
+          <div class="muted">Grafana v42 (4 stat + 4 chart) + Alert Pack</div>
+        </div>`).join("") || `<div class="muted">No matching templates.</div>`;
+    }
+
+    document.querySelectorAll("[data-section]").forEach((btn) => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-section]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll(".sec-panel").forEach((p) => p.classList.add("hidden"));
+      $(`sec-${btn.dataset.section}`).classList.remove("hidden");
+    }));
+
+    $("btnPrevStep").addEventListener("click", () => { if (activeStepIdx > 0) { activeStepIdx--; renderFlows(); } });
+    $("btnNextStep").addEventListener("click", () => {
+      const len = dict().flows[activeFlowIdx].steps.length;
+      activeStepIdx = (activeStepIdx + 1) % len;
+      renderFlows();
+    });
+    $("catSearch").addEventListener("input", renderCatalog);
+
+    function renderAll() { renderArch(); renderFlows(); renderSecurity(); renderCatalog(); }
+    window.addEventListener("ephor:langchange", renderAll);
+    EphorSite.initChrome();
+    renderAll();
+  </script>
+</body>
+</html>

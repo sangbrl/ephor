@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ephor — Grafana schemaVersion 42 Dashboard Templates Preview (EN / PT-BR)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./index.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary)">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/>
+      </svg>
+      <span>Ephor</span>
+      <span class="badge badge-primary">schemaVersion: 42</span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="./index.html" data-en="Overview" data-pt="Visão Geral">Overview</a>
+      <a class="nav-link" href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a>
+      <a class="nav-link" href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a>
+      <a class="nav-link active" href="./grafana-preview.html" data-en="Grafana Templates Preview" data-pt="Preview Templates Grafana">Grafana Templates Preview</a>
+    </nav>
+    <div class="controls">
+      <button id="langToggle" class="btn btn-sm">PT-BR</button>
+      <button id="themeToggle" class="btn btn-sm">Light</button>
+      <a class="btn btn-sm btn-primary" href="https://github.com/sangbrl/ephor" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
+      <div>
+        <h1 style="margin:0 0 4px; font-size:24px;" data-en="Enriched Grafana Dashboard Visual Preview" data-pt="Preview Visual dos Dashboards Grafana Enriquecidos">Enriched Grafana Dashboard Visual Preview</h1>
+        <p class="muted" style="margin:0;" data-en="All 41 templates follow the 24-column Grafana grid: 4 KPI stat panels + 4 timeseries charts + linked alerts." data-pt="Todos os 41 templates seguem a grid de 24 colunas do Grafana: 4 KPIs stat + 4 gráficos timeseries + alertas vinculados.">All 41 templates follow the 24-column Grafana grid: 4 KPI stat panels + 4 timeseries charts + linked alerts.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <select id="provTplSel" class="field" style="width:auto;">
+          <option value="k8s-workload">[PROMETHEUS] HTTP Microservice — Golden Signals</option>
+          <option value="aws-rds">[AWS] RDS / Aurora — Relational Databases</option>
+          <option value="azure-aks">[AZURE] AKS — Managed Kubernetes</option>
+          <option value="gcp-cloud-run">[GCP] Cloud Run — Serverless Containers</option>
+          <option value="zabbix-infra">[ZABBIX] Network Devices — Switches/Routers/FW</option>
+        </select>
+        <select id="envSel" class="field" style="width:auto;">
+          <option value="production">env: production (alerts active)</option>
+          <option value="staging">env: staging (isPaused: true)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Grafana Chrome -->
+    <div class="card" style="margin-bottom:16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+      <div>
+        <div class="muted" style="font-size:12px;">Dashboards / <span id="gfFolder">Checkout &amp; Cart</span> / <strong id="gfTitle" style="color:var(--fg); font-size:14px;"></strong></div>
+        <div id="gfTags" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"></div>
+      </div>
+      <div style="display:flex; gap:6px; font-family:monospace; font-size:12px; flex-wrap:wrap;">
+        <span class="badge badge-neutral">schemaVersion: 42</span>
+        <span class="badge badge-ok">editable: true</span>
+        <span class="badge badge-neutral">Last 6h &bull; 30s</span>
+      </div>
+    </div>
+
+    <!-- Top KPI Stat Row (4 x w:6) -->
+    <section id="kpiRow" class="grid grid-4" style="margin-bottom:16px;"></section>
+
+    <!-- 2x2 Timeseries Grid (4 x w:12) -->
+    <section id="chartGrid" class="grid grid-2" style="margin-bottom:16px;"></section>
+
+    <!-- Panel JSON Inspector -->
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+        <strong id="inspTitle" style="font-size:13.5px;">Panel Native Grafana JSON (click any chart above)</strong>
+        <code id="inspBind" class="muted"></code>
+      </div>
+      <pre id="inspCode" class="code-block" style="max-height:280px;"></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Ephor &mdash; Apache 2.0 Open Source &bull; <a href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a> &bull; <a href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a></span>
+  </footer>
+
+  <script src="./assets/site.js"></script>
+  <script>
+    const PRESETS = {
+      "k8s-workload": {
+        folder: "Checkout & Cart", title: "checkout-bff — Golden Signals", ds: "prometheus-prod", dsType: "prometheus",
+        kpis: [["Availability (SLO)","99.94%","ok"],["Throughput","1,420 req/s","neutral"],["5xx Error Rate","1.82%","warn"],["Latency P95","312 ms","neutral"]],
+        charts: [
+          { id: 5, title: "Request Rate (RPS)", unit: "reqps", expr: 'sum(rate(http_requests_total{service="checkout-bff"}[5m]))', pts: [920,1040,1180,1320,1410,1490,1450,1420], max: 1800, color: "#3b82f6" },
+          { id: 6, title: "Error Rate (%)", unit: "percent", expr: '100 * sum(rate(http_requests_total{service="checkout-bff",status=~"5.."}[5m])) / sum(rate(http_requests_total{service="checkout-bff"}[5m]))', pts: [0.4,0.6,1.1,2.4,5.8,4.1,2.1,1.8], max: 8, thr: 5.0, alert: "High 5xx Error Rate", color: "#ef4444" },
+          { id: 7, title: "Latency P95 (s)", unit: "s", expr: 'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service="checkout-bff"}[5m])) by (le))', pts: [0.22,0.28,0.34,0.52,0.86,0.61,0.36,0.31], max: 1.0, thr: 0.8, alert: "High Latency P95", color: "#0ea5e9" },
+          { id: 8, title: "CPU & Memory Saturation (%)", unit: "percent", expr: '100 * sum(container_memory_working_set_bytes{app="checkout-bff"}) / sum(kube_pod_container_resource_limits{app="checkout-bff",resource="memory"})', pts: [48,52,58,64,72,68,62,59], max: 100, thr: 85, color: "#10b981" }
+        ]
+      },
+      "aws-rds": {
+        folder: "AWS Databases", title: "orders-db-prod — AWS RDS / Aurora", ds: "cloudwatch-prod", dsType: "cloudwatch",
+        kpis: [["CPU Utilization","64.2%","ok"],["Active Connections","184","neutral"],["Free Storage","42.8 GB","ok"],["Replica Lag","0.8 s","ok"]],
+        charts: [
+          { id: 5, title: "CPU Utilization (%)", unit: "percent", expr: 'AWS/RDS:CPUUtilization{DBInstanceIdentifier="orders-db-prod"}', pts: [42,48,55,61,74,69,66,64], max: 100, thr: 85, alert: "RDS High CPU", color: "#3b82f6" },
+          { id: 6, title: "Active Database Connections", unit: "short", expr: 'AWS/RDS:DatabaseConnections{DBInstanceIdentifier="orders-db-prod"}', pts: [110,125,148,162,198,191,186,184], max: 250, color: "#0ea5e9" },
+          { id: 7, title: "Write Latency (s)", unit: "s", expr: 'AWS/RDS:WriteLatency{DBInstanceIdentifier="orders-db-prod"}', pts: [0.01,0.02,0.02,0.04,0.09,0.05,0.03,0.02], max: 0.12, thr: 0.1, alert: "RDS High WriteLatency", color: "#ef4444" },
+          { id: 8, title: "Free Storage Space (GB)", unit: "bytes", expr: 'AWS/RDS:FreeStorageSpace{DBInstanceIdentifier="orders-db-prod"}', pts: [48,47,46,45,44,44,43,42.8], max: 60, color: "#10b981" }
+        ]
+      },
+      "azure-aks": {
+        folder: "Azure Containers", title: "aks-core-prod — Azure AKS", ds: "azure-monitor-prod", dsType: "grafana-azure-monitor-datasource",
+        kpis: [["Node CPU","61.5%","ok"],["Node Memory","76.4%","warn"],["Pod Restarts (15m)","1","ok"],["Ready Nodes","12","ok"]],
+        charts: [
+          { id: 5, title: "Node CPU Utilization (%)", unit: "percent", expr: 'InsightsMetrics | where Cluster == "aks-core-prod" and Name == "cpuUsagePercentage"', pts: [44,50,56,64,71,66,63,61], max: 100, thr: 85, color: "#3b82f6" },
+          { id: 6, title: "Node Memory Working Set (%)", unit: "percent", expr: 'InsightsMetrics | where Cluster == "aks-core-prod" and Name == "memoryWorkingSetPercentage"', pts: [62,65,69,73,82,80,78,76], max: 100, thr: 88, alert: "AKS Memory Saturation", color: "#ef4444" },
+          { id: 7, title: "Container Restarts", unit: "short", expr: 'KubePodInventory | where ClusterName == "aks-core-prod" | summarize sum(PodRestartCount)', pts: [0,0,1,0,2,1,1,1], max: 6, thr: 5, color: "#f59e0b" },
+          { id: 8, title: "Pending / Failed Pods", unit: "short", expr: 'KubePodInventory | where ClusterName == "aks-core-prod" and PodStatus != "Running"', pts: [0,0,0,1,1,0,0,0], max: 5, color: "#10b981" }
+        ]
+      },
+      "gcp-cloud-run": {
+        folder: "GCP Serverless", title: "payments-api — GCP Cloud Run", ds: "cloud-monitoring-prod", dsType: "stackdriver",
+        kpis: [["Requests / s","680 req/s","neutral"],["5xx Errors","3","ok"],["Latency P95","245 ms","ok"],["Active Instances","14","neutral"]],
+        charts: [
+          { id: 5, title: "Request Rate (RPS)", unit: "reqps", expr: 'run.googleapis.com/request_count{service_name="payments-api"}', pts: [410,490,560,620,740,710,695,680], max: 900, color: "#3b82f6" },
+          { id: 6, title: "HTTP 5xx Responses", unit: "short", expr: 'run.googleapis.com/request_count{service_name="payments-api",response_code_class="5xx"}', pts: [1,0,2,4,12,6,3,3], max: 20, thr: 15, alert: "Cloud Run 5xx Spike", color: "#ef4444" },
+          { id: 7, title: "Request Latency P95 (ms)", unit: "ms", expr: 'run.googleapis.com/request_latencies{service_name="payments-api",aligner="ALIGN_PERCENTILE_95"}', pts: [180,210,240,290,410,320,260,245], max: 1200, thr: 1000, color: "#0ea5e9" },
+          { id: 8, title: "Container CPU Utilization (%)", unit: "percent", expr: 'run.googleapis.com/container/cpu/utilizations{service_name="payments-api"} * 100', pts: [38,44,51,58,67,62,56,54], max: 100, thr: 85, color: "#10b981" }
+        ]
+      },
+      "zabbix-infra": {
+        folder: "On-Prem Network", title: "core-fw-01.dc1 — Zabbix Network", ds: "zabbix-core", dsType: "alexanderzobnin-zabbix-datasource",
+        kpis: [["ICMP Loss","0.0%","ok"],["ICMP Latency","4.2 ms","ok"],["Interface Util","62%","ok"],["Device CPU","41%","ok"]],
+        charts: [
+          { id: 5, title: "Interface Bandwidth Utilization (%)", unit: "percent", expr: 'zabbix_item{host="core-fw-01.dc1",key="net.if.util"}', pts: [45,51,58,64,72,68,65,62], max: 100, thr: 80, color: "#3b82f6" },
+          { id: 6, title: "ICMP Packet Loss (%)", unit: "percent", expr: 'zabbix_item{host="core-fw-01.dc1",key="icmppingloss"}', pts: [0,0,0,0.5,1.2,0.2,0,0], max: 15, thr: 10, alert: "High ICMP Packet Loss", color: "#ef4444" },
+          { id: 7, title: "ICMP Latency (ms)", unit: "ms", expr: 'zabbix_item{host="core-fw-01.dc1",key="icmppingsec"} * 1000', pts: [3.8,4.0,4.2,4.8,6.1,4.9,4.3,4.2], max: 20, color: "#0ea5e9" },
+          { id: 8, title: "Interface Errors & Discards", unit: "short", expr: 'zabbix_item{host="core-fw-01.dc1",key="net.if.in.errors"}', pts: [0,0,1,0,0,0,0,0], max: 5, color: "#10b981" }
+        ]
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    let selectedId = 6;
+
+    function svgChart(c) {
+      const w = 460, h = 135, pad = 24;
+      const pts = c.pts.map((v, i) => {
+        const x = pad + (i / (c.pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - (Math.min(c.max, v) / c.max) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      let thr = "";
+      if (c.thr != null) {
+        const ty = h - pad - (c.thr / c.max) * (h - pad * 2);
+        thr = `<line x1="${pad}" y1="${ty.toFixed(1)}" x2="${w - pad}" y2="${ty.toFixed(1)}" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="5 4" />`;
+      }
+      return `<svg viewBox="0 0 ${w} ${h}" style="width:100%; height:135px;">
+        <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="var(--border-strong)" />
+        <polyline fill="none" stroke="${c.color}" stroke-width="2.4" points="${pts}" />
+        ${thr}
+      </svg>`;
+    }
+
+    function render() {
+      const key = $("provTplSel").value;
+      const env = $("envSel").value;
+      const p = PRESETS[key];
+      const isPaused = env === "staging";
+
+      $("gfFolder").textContent = p.folder;
+      $("gfTitle").textContent = p.title;
+      $("gfTags").innerHTML = [`template:${key}`, `env:${env}`, "managed-by:ephor", `ds:${p.ds}`]
+        .map((t) => `<span class="badge badge-neutral" style="font-family:monospace;">${t}</span>`).join("");
+
+      $("kpiRow").innerHTML = p.kpis.map(([lbl, val, tone], idx) => `
+        <div class="card" style="padding:14px;">
+          <div class="muted">${lbl} <code style="float:right;">stat #${idx + 1}</code></div>
+          <div class="kpi-num" style="${tone === "ok" ? "color:var(--ok-fg)" : tone === "warn" ? "color:var(--warn-fg)" : ""}">${val}</div>
+          <div class="muted" style="font-family:monospace;">w:6 h:4 x:${idx * 6} y:0</div>
+        </div>`).join("");
+
+      $("chartGrid").innerHTML = p.charts.map((c, idx) => {
+        const badge = c.alert
+          ? (isPaused ? `<span class="badge badge-warn">PAUSED (staging)</span>` : `<span class="badge badge-err">Alert #${c.id}</span>`)
+          : "";
+        return `<button class="card card-interactive ${c.id === selectedId ? "card-selected" : ""}" data-cid="${c.id}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+            <strong>${c.title}</strong>
+            <div>${badge} <code class="muted">id:${c.id}</code></div>
+          </div>
+          ${svgChart(c)}
+          <div class="muted" style="font-family:monospace; display:flex; justify-content:space-between; border-top:1px solid var(--border); padding-top:6px;">
+            <span>unit: ${c.unit}</span><span>w:12 h:8 x:${(idx % 2) * 12} y:${idx < 2 ? 4 : 12}</span>
+          </div>
+        </button>`;
+      }).join("");
+
+      document.querySelectorAll("[data-cid]").forEach((b) => b.addEventListener("click", () => { selectedId = Number(b.dataset.cid); render(); }));
+
+      const active = p.charts.find((c) => c.id === selectedId) || p.charts[0];
+      $("inspTitle").textContent = `Panel #${active.id} Native Grafana JSON (schemaVersion: 42)`;
+      $("inspBind").textContent = active.alert ? `__panelId__: "${active.id}" (${active.alert}, isPaused=${isPaused})` : "No alert bound";
+      $("inspCode").textContent = JSON.stringify({
+        id: active.id,
+        type: "timeseries",
+        title: active.title,
+        datasource: { type: p.dsType, uid: p.ds },
+        fieldConfig: { defaults: { unit: active.unit } },
+        targets: [{ refId: "A", expr: active.expr }]
+      }, null, 2);
+    }
+
+    $("provTplSel").addEventListener("change", render);
+    $("envSel").addEventListener("change", render);
+    EphorSite.initChrome();
+    render();
+  </script>
+</body>
+</html>

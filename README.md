@@ -4,6 +4,9 @@
 
 **Ephor** is a **100% Open Source (Apache 2.0)**, *clean-room*, **self-hosted** platform that brings **Observability as Code (GitOps)**, **Multi-Cloud Governance Auditing**, and an **Incident Center** to Grafana in 2 minutes — running comfortably in **~350 MB RAM**.
 
+> **Live Interactive Demos & Architecture Tour (EN / PT-BR):** [https://sangbrl.github.io/ephor/](https://sangbrl.github.io/ephor/)
+> - [Deep Architecture Tour](https://sangbrl.github.io/ephor/tour.html) &bull; [Live UI Demo](https://sangbrl.github.io/ephor/demo.html) &bull; [Grafana v42 Templates Preview](https://sangbrl.github.io/ephor/grafana-preview.html)
+
 ## 2-Minute Quickstart (`DEMO_MODE=true`)
 
 Explore all 5 modules with a realistic mid-size company synthetic dataset (**Acme Cloud**: 42 dashboards, 144 alert rules, 25 Notification Policy nodes, drill-down sub-dashboards, incidents, and drift) without connecting a live Grafana instance:
