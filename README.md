@@ -6,7 +6,7 @@
 
 ## Quickstart em 2 Minutos (`DEMO_MODE=true`)
 
-Explore todas as 5 abas com dados sintéticos realistas (**Acme Cloud**: ~130 dashboards, ~1.200 regras de alerta, ~150 nós de *Notification Policies*, sub-dashboards *Drill-down*, incidentes e drift) sem conectar um Grafana real:
+Explore todas as 5 abas com dados sintéticos realistas (**Acme Cloud**: 42 dashboards, 144 regras de alerta, 25 nós de *Notification Policies*, sub-dashboards *Drill-down*, incidentes e drift) sem conectar um Grafana real:
 
 ```bash
 git clone https://github.com/sangbrl/ephor.git

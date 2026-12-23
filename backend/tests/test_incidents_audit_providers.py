@@ -116,10 +116,10 @@ def test_audit_score_subdashboards_pdf_multicloud_drift_and_remediation_pr() -> 
     data = audit_resp.json()
     report = data["report"]
     assert 0 <= report["score"] <= 100
-    assert report["metrics"]["dashboards_total"] >= 120
-    assert report["metrics"]["alerts_total"] >= 1000
-    assert report["metrics"]["subdashboards_total"] >= 20
-    assert report["metrics"]["notification_policy_nodes"] >= 140
+    assert report["metrics"]["dashboards_total"] == 42
+    assert report["metrics"]["alerts_total"] == 144
+    assert report["metrics"]["subdashboards_total"] == 12
+    assert report["metrics"]["notification_policy_nodes"] == 25
     assert len(report["action_plan"]) >= 2
     assert len(data["snapshots"]) >= 1
 

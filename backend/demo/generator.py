@@ -23,17 +23,17 @@ DEMO_SQUADS = [
 ]
 
 SERVICES_BY_SQUAD = {
-    "platform-sre": ["ingress-gw", "auth-oidc", "service-mesh", "k8s-nodes", "coredns", "vault-cluster"],
-    "checkout-sre": ["cart-api", "checkout-bff", "promo-engine", "shipping-calc", "inventory-sync"],
-    "payments-core": ["pix-gateway", "card-processor", "antifraud-ml", "webhook-dispatcher", "settlement-api"],
+    "platform-sre": ["ingress-gw", "auth-oidc", "k8s-nodes", "vault-cluster"],
+    "checkout-sre": ["cart-api", "checkout-bff", "promo-engine", "shipping-calc"],
+    "payments-core": ["pix-gateway", "card-processor", "antifraud-ml", "webhook-dispatcher"],
     "billing-core": ["invoice-worker", "ledger-writer", "tax-calculator", "subscription-sync"],
-    "data-platform": ["kafka-brokers", "flink-stream", "clickhouse-olap", "airflow-scheduler", "dbt-runner"],
-    "netops-noc": ["edge-firewall", "bgp-routers", "vpn-concentrator", "dns-authoritative", "load-balancers"],
+    "data-platform": ["kafka-brokers", "clickhouse-olap", "airflow-scheduler", "dbt-runner"],
+    "netops-noc": ["edge-firewall", "vpn-concentrator", "dns-authoritative", "load-balancers"],
 }
 
 
 def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any]:
-    """Generate deterministic Acme Cloud Grafana inventory (~130 dashboards, ~1,200 alerts, ~150 policy nodes)."""
+    """Generate deterministic mid-size company Grafana inventory (~42 dashboards, ~144 alerts, ~25 policy nodes)."""
     dashboards: list[dict[str, Any]] = []
     git_dashboards: list[dict[str, Any]] = []
     alerts: list[dict[str, Any]] = []
@@ -50,7 +50,7 @@ def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any
             tags = [f"squad:{squad_slug}", f"env:{'hmg' if 'hmg' in instance_id else 'prd'}", "managed-by:ephor"] if has_tags else []
             folder = "General" if (dash_idx % 6 == 0) else f"{squad_name}"
 
-            # Primary dashboard
+            has_sub = (dash_idx % 2) == 0
             sub_uid = f"acme-{instance_id[:3]}-{dash_idx:03d}-sub"
             primary = {
                 "uid": parent_uid,
@@ -59,65 +59,41 @@ def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any
                 "tags": tags,
                 "provisioned": provisioned,
                 "provenance": "file" if provisioned else "",
-                "version": 4 if provisioned else 12,
-                "links": [{"title": "Detailed View", "targetUid": sub_uid, "url": f"/d/{sub_uid}"}],
+                "version": 4 if provisioned else 9,
+                "links": [{"title": "Detailed View", "targetUid": sub_uid, "url": f"/d/{sub_uid}"}] if has_sub else [],
             }
             dashboards.append(primary)
             if provisioned:
                 git_copy = dict(primary)
-                # Introduce realistic drift on every 7th provisioned dashboard
-                if dash_idx % 7 == 0:
+                # Introduce realistic drift on every 5th provisioned dashboard
+                if dash_idx % 5 == 0:
                     git_copy["tags"] = tags + ["tier:critical"]
                 git_dashboards.append(git_copy)
 
-            # Linked sub-dashboard (Drill-down / Detailed View)
-            sub_tags = list(tags) if (dash_idx % 2 == 0) else []
-            sub_dash = {
-                "uid": sub_uid,
-                "title": f"{svc} — Detailed View (Drill-down)",
-                "folderTitle": folder,
-                "tags": sub_tags,
-                "parentUid": parent_uid,
-                "provisioned": provisioned,
-                "provenance": "file" if provisioned else "",
-                "version": 2,
-            }
-            dashboards.append(sub_dash)
-            if provisioned:
-                git_dashboards.append(dict(sub_dash))
-
-            # Additional operational dashboards to reach ~130 total
-            for extra_i, suffix in enumerate(("SLO Burn Rate", "JVM & Runtime"), start=1):
-                extra_uid = f"acme-{instance_id[:3]}-{dash_idx:03d}-e{extra_i}"
-                extra_prov = (dash_idx + extra_i) % 2 == 0
-                extra_dash = {
-                    "uid": extra_uid,
-                    "title": f"{svc} — {suffix}",
+            # Linked sub-dashboard (Drill-down / Detailed View) for half of the services
+            if has_sub:
+                sub_tags = list(tags) if (dash_idx % 4 == 0) else []
+                sub_dash = {
+                    "uid": sub_uid,
+                    "title": f"{svc} — Detailed View (Drill-down)",
                     "folderTitle": folder,
-                    "tags": [f"squad:{squad_slug}", "env:prd"] if extra_prov else [],
-                    "provisioned": extra_prov,
-                    "provenance": "file" if extra_prov else "",
-                    "version": 3,
+                    "tags": sub_tags,
+                    "parentUid": parent_uid,
+                    "provisioned": provisioned,
+                    "provenance": "file" if provisioned else "",
+                    "version": 2,
                 }
-                dashboards.append(extra_dash)
-                if extra_prov:
-                    git_dashboards.append(dict(extra_dash))
+                dashboards.append(sub_dash)
+                if provisioned:
+                    git_dashboards.append(dict(sub_dash))
 
-    # Add 14 legacy / orphan dashboards (Old / Copy / Teste) -> total ~134 dashboards
+    # Add 6 legacy / orphan dashboards (Old / Copy / Teste) -> 42 dashboards total
     legacy_titles = [
         "Checkout Latency Old",
         "Payments Copy v2",
         "Kubernetes CPU Teste",
         "RDS Connections Backup",
-        "API Gateway Old Dashboard",
-        "Billing Copy (Do Not Use)",
         "Kafka Lag Teste Dev",
-        "Redis Memory Old",
-        "Nginx Errors Copy",
-        "Ingress SSL Backup",
-        "Node Exporter Old",
-        "PostgreSQL Locks Teste",
-        "RabbitMQ Queue Copy",
         "Firewall Throughput Old",
     ]
     for i, title in enumerate(legacy_titles, start=1):
@@ -133,7 +109,7 @@ def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any
             }
         )
 
-    # Add 2 Git dashboards missing in live Grafana for drift demonstration
+    # Add 1 Git dashboard missing in live Grafana for drift demonstration
     git_dashboards.append(
         {
             "uid": f"git-only-{instance_id[:3]}-01",
@@ -146,18 +122,12 @@ def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any
         }
     )
 
-    # Generate ~1,200 alert rules across all squads and services
+    # Generate ~144 alert rules across primary & sub-dashboards
     alert_templates = [
         ("High 5xx Error Rate", "critical"),
         ("Latency P95 Degraded", "warning"),
         ("CPU Saturation > 85%", "warning"),
         ("Memory Pressure > 90%", "critical"),
-        ("Pod CrashLoopBackOff", "critical"),
-        ("Disk Space < 15%", "warning"),
-        ("Queue Consumer Lag High", "warning"),
-        ("TLS Certificate Expiring < 14d", "warning"),
-        ("SLO Error Budget Fast Burn", "critical"),
-        ("Connection Pool Exhaustion", "warning"),
     ]
     alert_idx = 0
     for d in dashboards:
@@ -165,11 +135,9 @@ def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any
             continue
         for tpl_idx, (tpl_name, sev) in enumerate(alert_templates):
             alert_idx += 1
-            if alert_idx > 1200:
-                break
             prov = (alert_idx % 5) != 0  # 80% provisioned
             linked = (alert_idx % 4) != 0  # 75% linked to dashboard panel
-            paused = (alert_idx % 19) == 0 or ("hmg" in instance_id and alert_idx % 2 == 0)
+            paused = (alert_idx % 17) == 0 or ("hmg" in instance_id and alert_idx % 2 == 0)
             rule = {
                 "uid": f"alr-{instance_id[:3]}-{alert_idx:04d}",
                 "title": f"{d['title'].split(' — ')[0]} — {tpl_name}",
@@ -188,36 +156,25 @@ def generate_demo_grafana_state(instance_id: str = "prod-core") -> dict[str, Any
             alerts.append(rule)
             if prov:
                 git_rule = dict(rule)
-                if alert_idx % 97 == 0:
+                if alert_idx % 31 == 0:
                     git_rule["isPaused"] = not paused
                 git_alerts.append(git_rule)
-        if alert_idx >= 1200:
-            break
 
-    # Complex Notification Policies tree (~150 nodes: 1 root + 6 squads * (1 + 4 envs * 6 severities/services) = 151 nodes)
+    # Realistic mid-size Notification Policies tree (25 nodes: 1 root + 6 squads * (1 + 3 severities))
     policy_routes: list[dict[str, Any]] = []
     for squad_slug, _squad_name, _, _ in DEMO_SQUADS:
-        env_routes: list[dict[str, Any]] = []
-        for env_name in ("prd", "hmg", "dr", "shared"):
-            leaf_routes = [
-                {
-                    "receiver": f"ephor-{squad_slug}-{env_name}-{leaf}",
-                    "object_matchers": [["squad", "=", squad_slug], ["env", "=", env_name], ["tier", "=", leaf]],
-                }
-                for leaf in ("p1", "p2", "p3", "slo", "infra", "security")
-            ]
-            env_routes.append(
-                {
-                    "receiver": f"ephor-{squad_slug}-{env_name}",
-                    "object_matchers": [["squad", "=", squad_slug], ["env", "=", env_name]],
-                    "routes": leaf_routes,
-                }
-            )
+        sev_routes = [
+            {
+                "receiver": f"ephor-{squad_slug}-{sev}",
+                "object_matchers": [["squad", "=", squad_slug], ["severity", "=", sev]],
+            }
+            for sev in ("critical", "warning", "slo")
+        ]
         policy_routes.append(
             {
                 "receiver": f"ephor-{squad_slug}",
                 "object_matchers": [["squad", "=", squad_slug]],
-                "routes": env_routes,
+                "routes": sev_routes,
             }
         )
 
