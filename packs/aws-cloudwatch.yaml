@@ -1,0 +1,30 @@
+id: aws-cloudwatch
+name: "AWS — CloudWatch (RDS, ALB, Lambda, EKS)"
+category: "Multi-Cloud"
+datasource_type: "cloudwatch"
+description: "CloudWatch metric alert pack for AWS RDS, Application Load Balancer, and Lambda."
+rules:
+  - id: rds_cpu
+    title: "AWS RDS High CPUUtilization"
+    expr: 'AWS/RDS:CPUUtilization{DBInstanceIdentifier="{{target}}"} > {{threshold}}'
+    default_threshold: 85
+    unit: "%"
+    for: "5m"
+    severity: "warning"
+    summary: "AWS RDS {{target}} CPUUtilization exceeded {{threshold}}%."
+  - id: rds_storage_free
+    title: "AWS RDS Low FreeStorageSpace"
+    expr: 'AWS/RDS:FreeStorageSpace{DBInstanceIdentifier="{{target}}"} < {{threshold}}'
+    default_threshold: 10737418240
+    unit: "bytes"
+    for: "10m"
+    severity: "critical"
+    summary: "AWS RDS {{target}} FreeStorageSpace dropped below {{threshold}} bytes."
+  - id: lambda_errors
+    title: "AWS Lambda Error Spike"
+    expr: 'AWS/Lambda:Errors{FunctionName="{{target}}"} > {{threshold}}'
+    default_threshold: 5
+    unit: "count"
+    for: "5m"
+    severity: "critical"
+    summary: "AWS Lambda {{target}} reported more than {{threshold}} errors."

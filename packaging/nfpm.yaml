@@ -1,0 +1,46 @@
+name: ephor
+arch: amd64
+platform: linux
+version: "${EPHOR_VERSION:-1.0.0}"
+section: admin
+priority: optional
+maintainer: "Ephor Contributors <maintainers@ephor.dev>"
+description: |
+  Ephor — Open Source Observability as Code & Governance Platform for Grafana.
+  Includes FastAPI backend, standalone CLI, offline SPA, systemd units, and hardened Nginx template.
+homepage: "https://github.com/sangbrl/ephor"
+license: "Apache-2.0"
+
+contents:
+  - src: backend/
+    dst: /opt/ephor/backend
+  - src: frontend/
+    dst: /opt/ephor/frontend
+  - src: packs/
+    dst: /opt/ephor/packs
+  - src: requirements.txt
+    dst: /opt/ephor/requirements.txt
+  - src: pyproject.toml
+    dst: /opt/ephor/pyproject.toml
+  - src: instances.example.yaml
+    dst: /etc/ephor/instances.yaml
+    type: config|noreplace
+  - src: packaging/config.env.example
+    dst: /etc/ephor/config.env
+    type: config|noreplace
+    file_info:
+      mode: 0600
+  - src: packaging/systemd/ephor.service
+    dst: /etc/systemd/system/ephor.service
+  - src: packaging/systemd/ephor-pg-backup.service
+    dst: /etc/systemd/system/ephor-pg-backup.service
+  - src: packaging/systemd/ephor-pg-backup.timer
+    dst: /etc/systemd/system/ephor-pg-backup.timer
+  - src: packaging/systemd/oauth2-proxy.service
+    dst: /etc/systemd/system/oauth2-proxy.service
+  - src: packaging/nginx/ephor.conf
+    dst: /etc/nginx/sites-available/ephor.conf
+    type: config|noreplace
+
+scripts:
+  postinstall: packaging/postinstall.sh

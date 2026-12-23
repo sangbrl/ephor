@@ -1,0 +1,21 @@
+[Unit]
+Description=OAuth2 Proxy for Ephor (OIDC: Entra ID / Okta / Keycloak / Google / GitHub)
+After=network-online.target
+
+[Service]
+Type=simple
+User=ephor
+Group=ephor
+EnvironmentFile=/etc/ephor/oauth2-proxy.env
+ExecStart=/usr/local/bin/oauth2-proxy \
+  --http-address=127.0.0.1:4180 \
+  --upstream=static://202 \
+  --set-xauthrequest=true \
+  --pass-access-token=false \
+  --email-domain=*
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

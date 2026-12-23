@@ -1,0 +1,13 @@
+apiVersion: v2
+name: ephor
+description: Ephor — Open Source Observability as Code & Governance Platform for Grafana
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/sangbrl/ephor
+keywords:
+  - grafana
+  - observability
+  - gitops
+  - sre
+  - audit

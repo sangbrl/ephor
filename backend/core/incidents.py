@@ -1,0 +1,396 @@
+"""Incident Center: async webhook processing, deduplication, anti-storm cooldown, Squad route catalog, 1-click ticketing."""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from backend.core.db import Database, dumps_json, loads_json, utcnow_iso
+from backend.core.security import SecurityError, sanitize_identifier, validate_webhook_url
+
+
+def compute_route_status(route: dict[str, Any]) -> tuple[str, list[str]]:
+    """Classify a squad route as Pendente / Parcial / Completa and list missing channels."""
+    channels = {
+        "slack_webhook": "Slack",
+        "teams_webhook": "Teams",
+        "telegram_chat_id": "Telegram",
+        "discord_webhook": "Discord",
+        "ticketing_project": "Ticketing",
+    }
+    configured = [label for field, label in channels.items() if str(route.get(field) or "").strip()]
+    missing = [label for field, label in channels.items() if not str(route.get(field) or "").strip()]
+
+    has_notify = any(
+        str(route.get(f) or "").strip()
+        for f in ("slack_webhook", "teams_webhook", "telegram_chat_id", "discord_webhook")
+    )
+    has_ticket = bool(str(route.get("ticketing_project") or "").strip())
+
+    if not configured:
+        return "Pendente", missing
+    if has_notify and has_ticket:
+        return "Completa", missing
+    return "Parcial", missing
+
+
+def _parse_iso(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except ValueError:
+        return None
+
+
+class IncidentService:
+    """Manages Squad notification routes, deduplicated alert events, anti-storm cooldown, and ticketing."""
+
+    def __init__(self, db: Database, default_cooldown_seconds: int = 300) -> None:
+        self.db = db
+        self.default_cooldown_seconds = default_cooldown_seconds
+
+    def upsert_route(
+        self,
+        *,
+        instance_id: str,
+        squad_slug: str,
+        squad_name: str,
+        slack_webhook: str = "",
+        teams_webhook: str = "",
+        telegram_chat_id: str = "",
+        discord_webhook: str = "",
+        ticketing_project: str = "",
+        cooldown_seconds: int = 300,
+        updated_by: str = "system",
+    ) -> dict[str, Any]:
+        clean_instance = sanitize_identifier(instance_id, "instance_id")
+        clean_slug = sanitize_identifier(squad_slug, "squad_slug").lower()
+
+        # Anti-SSRF validation on all configured outbound webhook URLs
+        for field_val in (slack_webhook, teams_webhook, discord_webhook):
+            if field_val and field_val.strip():
+                validate_webhook_url(field_val.strip(), resolve_dns=False)
+
+        now = utcnow_iso()
+        existing = self.db.fetchone(
+            "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
+            (clean_instance, clean_slug),
+        )
+        if existing:
+            route_id = existing["id"]
+            self.db.execute(
+                """
+                UPDATE ephor_alert_routes
+                SET squad_name = %s, slack_webhook = %s, teams_webhook = %s,
+                    telegram_chat_id = %s, discord_webhook = %s, ticketing_project = %s,
+                    cooldown_seconds = %s, updated_by = %s, updated_at = %s
+                WHERE id = %s
+                """,
+                (
+                    squad_name.strip() or clean_slug,
+                    slack_webhook.strip(),
+                    teams_webhook.strip(),
+                    telegram_chat_id.strip(),
+                    discord_webhook.strip(),
+                    ticketing_project.strip(),
+                    max(30, int(cooldown_seconds)),
+                    updated_by,
+                    now,
+                    route_id,
+                ),
+            )
+        else:
+            route_id = str(uuid.uuid4())
+            self.db.execute(
+                """
+                INSERT INTO ephor_alert_routes
+                    (id, instance_id, squad_slug, squad_name, slack_webhook, teams_webhook,
+                     telegram_chat_id, discord_webhook, ticketing_project, cooldown_seconds,
+                     updated_by, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    route_id,
+                    clean_instance,
+                    clean_slug,
+                    squad_name.strip() or clean_slug,
+                    slack_webhook.strip(),
+                    teams_webhook.strip(),
+                    telegram_chat_id.strip(),
+                    discord_webhook.strip(),
+                    ticketing_project.strip(),
+                    max(30, int(cooldown_seconds)),
+                    updated_by,
+                    now,
+                ),
+            )
+
+        row = self.db.fetchone("SELECT * FROM ephor_alert_routes WHERE id = %s", (route_id,))
+        assert row is not None
+        status, missing = compute_route_status(row)
+        row["status"] = status
+        row["missing_channels"] = missing
+        return row
+
+    def list_routes(self, instance_id: str = "") -> list[dict[str, Any]]:
+        if instance_id:
+            rows = self.db.fetchall(
+                "SELECT * FROM ephor_alert_routes WHERE instance_id = %s ORDER BY squad_name",
+                (instance_id,),
+            )
+        else:
+            rows = self.db.fetchall("SELECT * FROM ephor_alert_routes ORDER BY instance_id, squad_name")
+
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            status, missing = compute_route_status(row)
+            row["status"] = status
+            row["missing_channels"] = missing
+            row["updated_at"] = str(row["updated_at"])
+            result.append(row)
+        return result
+
+    def process_grafana_webhook(
+        self,
+        instance_id: str,
+        payload: dict[str, Any],
+        notifier: Any | None = None,
+    ) -> dict[str, Any]:
+        """Process Grafana Unified Alerting webhook payload with deduplication and anti-storm cooldown."""
+        alerts = payload.get("alerts")
+        if not isinstance(alerts, list) or not alerts:
+            # Support simplified single-alert payloads
+            alerts = [payload]
+
+        processed: list[dict[str, Any]] = []
+        suppressed = 0
+        notified = 0
+
+        for item in alerts:
+            labels = dict(item.get("labels") or {})
+            annotations = dict(item.get("annotations") or {})
+            status = str(item.get("status") or payload.get("status") or "firing").lower()
+            if status not in {"firing", "resolved"}:
+                status = "firing"
+
+            alert_name = str(
+                labels.get("alertname")
+                or item.get("title")
+                or payload.get("title")
+                or "Grafana Alert"
+            )
+            squad_slug = str(labels.get("squad") or "platform-sre").strip().lower()
+            severity = str(labels.get("severity") or "warning").strip().lower()
+            summary = str(annotations.get("summary") or annotations.get("description") or alert_name)
+            dash_uid = str(annotations.get("__dashboardUid__") or "")
+            try:
+                panel_id = int(annotations.get("__panelId__") or 0)
+            except (ValueError, TypeError):
+                panel_id = 0
+
+            fingerprint = str(item.get("fingerprint") or "").strip()
+            if not fingerprint:
+                fp_seed = f"{instance_id}:{squad_slug}:{alert_name}:{sorted(labels.items())}"
+                fingerprint = hashlib.sha256(fp_seed.encode("utf-8")).hexdigest()[:16]
+
+            route = self.db.fetchone(
+                "SELECT * FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
+                (instance_id, squad_slug),
+            )
+            cooldown = int(route["cooldown_seconds"]) if route else self.default_cooldown_seconds
+
+            existing = self.db.fetchone(
+                """
+                SELECT * FROM ephor_alert_events
+                WHERE fingerprint = %s AND instance_id = %s
+                ORDER BY first_seen_at DESC
+                LIMIT 1
+                """,
+                (fingerprint, instance_id),
+            )
+
+            now_dt = datetime.now(timezone.utc)
+            now_iso = now_dt.isoformat()
+
+            if existing and existing["status"] == "firing":
+                if status == "resolved":
+                    self.db.execute(
+                        """
+                        UPDATE ephor_alert_events
+                        SET status = 'resolved', last_seen_at = %s, resolved_at = %s
+                        WHERE id = %s
+                        """,
+                        (now_iso, now_iso, existing["id"]),
+                    )
+                    processed.append({"id": existing["id"], "fingerprint": fingerprint, "action": "resolved"})
+                    continue
+
+                # Anti-Alert Storm cooldown check
+                last_dt = _parse_iso(existing.get("last_seen_at"))
+                if last_dt and (now_dt - last_dt).total_seconds() < cooldown:
+                    new_suppressed = int(existing.get("suppressed_count") or 0) + 1
+                    self.db.execute(
+                        "UPDATE ephor_alert_events SET suppressed_count = %s WHERE id = %s",
+                        (new_suppressed, existing["id"]),
+                    )
+                    suppressed += 1
+                    processed.append(
+                        {
+                            "id": existing["id"],
+                            "fingerprint": fingerprint,
+                            "action": "suppressed_cooldown",
+                            "suppressed_count": new_suppressed,
+                        }
+                    )
+                    continue
+
+                # Cooldown elapsed: update last_seen_at and re-notify
+                self.db.execute(
+                    "UPDATE ephor_alert_events SET last_seen_at = %s WHERE id = %s",
+                    (now_iso, existing["id"]),
+                )
+                event_id = existing["id"]
+                action = "updated"
+            else:
+                event_id = str(uuid.uuid4())
+                channels_sent: list[str] = []
+                if route:
+                    if route.get("slack_webhook"):
+                        channels_sent.append("slack")
+                    if route.get("teams_webhook"):
+                        channels_sent.append("teams")
+                    if route.get("telegram_chat_id"):
+                        channels_sent.append("telegram")
+                    if route.get("discord_webhook"):
+                        channels_sent.append("discord")
+
+                self.db.execute(
+                    """
+                    INSERT INTO ephor_alert_events
+                        (id, fingerprint, instance_id, squad_slug, alert_name, severity, status,
+                         summary, dashboard_uid, panel_id, labels_json, annotations_json,
+                         notified_channels_json, suppressed_count, ticket_id, ticket_url,
+                         first_seen_at, last_seen_at, resolved_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, '', '', %s, %s, %s)
+                    """,
+                    (
+                        event_id,
+                        fingerprint,
+                        instance_id,
+                        squad_slug,
+                        alert_name,
+                        severity,
+                        status,
+                        summary,
+                        dash_uid,
+                        panel_id,
+                        dumps_json(labels),
+                        dumps_json(annotations),
+                        dumps_json(channels_sent),
+                        now_iso,
+                        now_iso,
+                        now_iso if status == "resolved" else None,
+                    ),
+                )
+                if notifier and channels_sent:
+                    notifier.send(
+                        title=f"[{severity.upper()}] {alert_name}",
+                        message=summary,
+                        metadata={"instance_id": instance_id, "squad": squad_slug, "fingerprint": fingerprint},
+                    )
+                    notified += 1
+                action = "created"
+
+            processed.append({"id": event_id, "fingerprint": fingerprint, "action": action})
+
+        return {
+            "instance_id": instance_id,
+            "processed_count": len(processed),
+            "suppressed_count": suppressed,
+            "notified_count": notified,
+            "events": processed,
+        }
+
+    def list_events(self, instance_id: str = "", status: str = "", limit: int = 100) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), 300))
+        clauses: list[str] = []
+        params: list[Any] = []
+        if instance_id:
+            clauses.append("instance_id = %s")
+            params.append(instance_id)
+        if status in {"firing", "resolved"}:
+            clauses.append("status = %s")
+            params.append(status)
+
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(safe_limit)
+        rows = self.db.fetchall(
+            f"SELECT * FROM ephor_alert_events {where} ORDER BY last_seen_at DESC LIMIT %s",
+            tuple(params),
+        )
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            row["labels"] = loads_json(row.pop("labels_json", "{}"), {})
+            row["annotations"] = loads_json(row.pop("annotations_json", "{}"), {})
+            row["notified_channels"] = loads_json(row.pop("notified_channels_json", "[]"), [])
+            row["first_seen_at"] = str(row["first_seen_at"])
+            row["last_seen_at"] = str(row["last_seen_at"])
+            row["resolved_at"] = str(row["resolved_at"]) if row.get("resolved_at") else None
+            result.append(row)
+        return result
+
+    def open_ticket_for_event(
+        self,
+        *,
+        event_id: str,
+        ticketing_provider: Any,
+        actor_email: str,
+    ) -> dict[str, Any]:
+        """1-click ticket opening with anti-duplicate lock and resolved-alert block."""
+        event = self.db.fetchone("SELECT * FROM ephor_alert_events WHERE id = %s", (event_id,))
+        if not event:
+            raise KeyError(f"Incident event '{event_id}' not found.")
+
+        if event["status"] == "resolved":
+            raise SecurityError("Cannot open a ticket for an alert that is already resolved.")
+
+        if str(event.get("ticket_id") or "").strip():
+            raise ValueError(
+                f"Ticket '{event['ticket_id']}' already exists for this incident (anti-duplicate lock)."
+            )
+
+        route = self.db.fetchone(
+            "SELECT ticketing_project FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
+            (event["instance_id"], event["squad_slug"]),
+        )
+        project_key = (route["ticketing_project"] if route and route.get("ticketing_project") else "OPS")
+
+        ticket = ticketing_provider.create_ticket(
+            project=project_key,
+            title=f"[{event['severity'].upper()}] {event['alert_name']} ({event['instance_id']})",
+            description=(
+                f"Opened from Ephor Incident Center by {actor_email}.\n"
+                f"Instance: {event['instance_id']}\n"
+                f"Squad: {event['squad_slug']}\n"
+                f"Fingerprint: {event['fingerprint']}\n"
+                f"Summary: {event['summary']}"
+            ),
+            labels=[event["squad_slug"], event["severity"], "ephor-incident"],
+        )
+
+        self.db.execute(
+            "UPDATE ephor_alert_events SET ticket_id = %s, ticket_url = %s WHERE id = %s",
+            (ticket["ticket_id"], ticket["ticket_url"], event_id),
+        )
+        return {
+            "event_id": event_id,
+            "ticket_id": ticket["ticket_id"],
+            "ticket_url": ticket["ticket_url"],
+            "provider": ticket.get("provider", "ticketing"),
+        }

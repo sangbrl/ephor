@@ -1,0 +1,362 @@
+"""Grafana native artifact renderer: schemaVersion 42 dashboards, deterministic alert rules, remediation YAML, Terraform."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+import yaml
+
+from backend.core.config import GrafanaInstance
+
+
+def deterministic_uid(prefix: str, *parts: str, max_len: int = 40) -> str:
+    """Generate a stable, Grafana-compliant UID (<= 40 chars, [a-zA-Z0-9_-])."""
+    joined = "::".join(p.strip().lower() for p in parts if p is not None)
+    digest = hashlib.sha256(joined.encode("utf-8")).hexdigest()[:12]
+    safe_prefix = "".join(c if c.isalnum() or c in "-_" else "-" for c in prefix.lower()).strip("-")
+    uid = f"{safe_prefix}-{digest}" if safe_prefix else digest
+    return uid[:max_len]
+
+
+def render_solution(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str, Any]:
+    """Render a Solution YAML spec into native Grafana schemaVersion 42 dashboard, alerting YAML, and optional Terraform."""
+    service = str(spec.get("service", "unnamed-service")).strip()
+    squad = str(spec.get("squad", "platform-sre")).strip().lower()
+    folder = str(spec.get("folder") or instance.default_folder).strip()
+    datasource = str(
+        spec.get("datasource")
+        or (instance.allowed_datasources[0] if instance.allowed_datasources else "Prometheus-PRD")
+    ).strip()
+    datasource_type = str(spec.get("datasource_type", "prometheus")).strip()
+    env = str(spec.get("environment") or instance.environment).strip().upper()
+    is_hmg = env in {"HMG", "STAGING", "DEV", "HOMOLOG"}
+
+    dash_uid = deterministic_uid(f"eph-{squad}", instance.id, service)
+
+    raw_tags = list(spec.get("tags") or [])
+    required_tags = [
+        f"squad:{squad}",
+        f"env:{env.lower()}",
+        "managed-by:ephor",
+    ]
+    tags = list(dict.fromkeys(required_tags + [str(t) for t in raw_tags if t]))
+
+    panels_spec = list(spec.get("panels") or [])
+    if not panels_spec:
+        panels_spec = [
+            {
+                "title": f"{service} — Request Rate (RPS)",
+                "type": "timeseries",
+                "expr": f'sum(rate(http_requests_total{{service="{service}"}}[5m]))',
+                "unit": "reqps",
+            },
+            {
+                "title": f"{service} — Error Rate (%)",
+                "type": "timeseries",
+                "expr": f'100 * sum(rate(http_requests_total{{service="{service}",status=~"5.."}}[5m])) / clamp_min(sum(rate(http_requests_total{{service="{service}"}}[5m])), 1)',
+                "unit": "percent",
+            },
+            {
+                "title": f"{service} — Latency P95",
+                "type": "timeseries",
+                "expr": f'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{{service="{service}"}}[5m])) by (le))',
+                "unit": "s",
+            },
+        ]
+
+    panels: list[dict[str, Any]] = []
+    for idx, p in enumerate(panels_spec, start=1):
+        panel_ds = str(p.get("datasource") or datasource)
+        panel_ds_type = str(p.get("datasource_type") or datasource_type)
+        col = ((idx - 1) % 2) * 12
+        row = ((idx - 1) // 2) * 8
+        panels.append(
+            {
+                "id": idx,
+                "type": str(p.get("type", "timeseries")),
+                "title": str(p.get("title", f"Panel {idx}")),
+                "datasource": {
+                    "type": panel_ds_type,
+                    "uid": panel_ds,
+                },
+                "gridPos": {"h": 8, "w": 12, "x": col, "y": row},
+                "fieldConfig": {
+                    "defaults": {
+                        "unit": str(p.get("unit", "short")),
+                        "color": {"mode": "palette-classic"},
+                    },
+                    "overrides": [],
+                },
+                "targets": [
+                    {
+                        "refId": "A",
+                        "datasource": {"type": panel_ds_type, "uid": panel_ds},
+                        "expr": str(p.get("expr", "up")),
+                    }
+                ],
+            }
+        )
+
+    dashboard = {
+        "uid": dash_uid,
+        "title": str(spec.get("title") or f"{service} — Observability"),
+        "schemaVersion": 42,
+        "editable": True,
+        "refresh": str(spec.get("refresh", "30s")),
+        "tags": tags,
+        "time": {"from": "now-6h", "to": "now"},
+        "panels": panels,
+        "annotations": {"list": []},
+        "templating": {"list": []},
+    }
+
+    alerts_spec = list(spec.get("alerts") or [])
+    if not alerts_spec:
+        alerts_spec = [
+            {
+                "name": f"{service} High 5xx Error Rate",
+                "panel_id": 2 if len(panels) >= 2 else 1,
+                "expr": panels[1]["targets"][0]["expr"] if len(panels) >= 2 else "up == 0",
+                "threshold": 5.0,
+                "for": "5m",
+                "severity": "critical",
+                "summary": f"High 5xx error rate detected on {service} ({env}).",
+            }
+        ]
+
+    rules: list[dict[str, Any]] = []
+    for idx, a in enumerate(alerts_spec, start=1):
+        alert_name = str(a.get("name", f"{service} Alert {idx}"))
+        panel_id = int(a.get("panel_id", min(idx, len(panels))))
+        rule_uid = deterministic_uid(f"alr-{squad}", instance.id, service, alert_name)
+        threshold = float(a.get("threshold", 80.0))
+        severity = str(a.get("severity", "warning")).lower()
+        rules.append(
+            {
+                "uid": rule_uid,
+                "title": alert_name,
+                "condition": "C",
+                "for": str(a.get("for", "5m")),
+                "noDataState": "NoData",
+                "execErrState": "Alerting",
+                "isPaused": is_hmg,
+                "annotations": {
+                    "__dashboardUid__": dash_uid,
+                    "__panelId__": str(panel_id),
+                    "summary": str(a.get("summary", f"Alert {alert_name} triggered.")),
+                    "runbook_url": str(a.get("runbook_url", f"https://runbooks.example.com/{squad}/{service}")),
+                },
+                "labels": {
+                    "squad": squad,
+                    "service": service,
+                    "env": env.lower(),
+                    "severity": severity,
+                    "managed_by": "ephor",
+                },
+                "data": [
+                    {
+                        "refId": "A",
+                        "datasourceUid": str(a.get("datasource") or datasource),
+                        "model": {"expr": str(a.get("expr", "up == 0"))},
+                    },
+                    {
+                        "refId": "C",
+                        "datasourceUid": "__expr__",
+                        "model": {
+                            "type": "threshold",
+                            "expression": "A",
+                            "conditions": [
+                                {"evaluator": {"type": "gt", "params": [threshold]}}
+                            ],
+                        },
+                    },
+                ],
+            }
+        )
+
+    alerting_provisioning = {
+        "apiVersion": 1,
+        "groups": [
+            {
+                "orgId": 1,
+                "name": f"{squad}-{service}",
+                "folder": folder,
+                "interval": "1m",
+                "rules": rules,
+            }
+        ],
+    }
+
+    tf_snippet = (
+        f'resource "grafana_dashboard" "{dash_uid.replace("-", "_")}" {{\n'
+        f'  folder      = "{folder}"\n'
+        f'  config_json = file("${{path.module}}/dashboards/{squad}/{service}.json")\n'
+        f'  overwrite   = true\n'
+        f'}}\n'
+    )
+
+    files = {
+        f"dashboards/{squad}/{service}.json": json.dumps(dashboard, indent=2, ensure_ascii=False),
+        f"alerting/{squad}/{service}.yaml": yaml.safe_dump(alerting_provisioning, sort_keys=False, allow_unicode=True),
+        f"terraform/{squad}/{service}.tf": tf_snippet,
+    }
+
+    return {
+        "instance_id": instance.id,
+        "environment": env,
+        "is_hmg_paused": is_hmg,
+        "dashboard_uid": dash_uid,
+        "dashboard": dashboard,
+        "alerting": alerting_provisioning,
+        "rules_count": len(rules),
+        "terraform": tf_snippet,
+        "files": files,
+    }
+
+
+def render_paas_batch(
+    inventory: dict[str, Any],
+    pack: dict[str, Any],
+    instance: GrafanaInstance,
+    threshold_overrides: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Render hundreds of standardized alert rules from 1 YAML inventory + 1 Alert Pack."""
+    squad = str(inventory.get("squad", "platform-sre")).strip().lower()
+    folder = str(inventory.get("folder") or instance.default_folder).strip()
+    env = str(inventory.get("environment") or instance.environment).strip().upper()
+    is_hmg = env in {"HMG", "STAGING", "DEV", "HOMOLOG"}
+    datasource = str(
+        inventory.get("datasource")
+        or (instance.allowed_datasources[0] if instance.allowed_datasources else "Prometheus-PRD")
+    )
+    overrides = threshold_overrides or {}
+
+    targets = list(inventory.get("targets") or [])
+    pack_rules = list(pack.get("rules") or [])
+    generated_rules: list[dict[str, Any]] = []
+
+    for target in targets:
+        target_name = str(target.get("name", "resource")).strip()
+        target_labels = dict(target.get("labels") or {})
+        dash_uid = str(target.get("dashboard_uid") or deterministic_uid("paas", instance.id, target_name))
+        panel_id = str(target.get("panel_id", 1))
+
+        for rule_tpl in pack_rules:
+            rule_id = str(rule_tpl["id"])
+            threshold = float(
+                target.get("thresholds", {}).get(
+                    rule_id,
+                    overrides.get(rule_id, rule_tpl.get("default_threshold", 80)),
+                )
+            )
+            expr = (
+                str(rule_tpl["expr"])
+                .replace("{{target}}", target_name)
+                .replace("{{threshold}}", str(threshold))
+            )
+            rule_title = f"[{pack['id'].upper()}] {target_name} — {rule_tpl['title']}"
+            rule_uid = deterministic_uid(f"paas-{squad}", instance.id, pack["id"], target_name, rule_id)
+            generated_rules.append(
+                {
+                    "uid": rule_uid,
+                    "title": rule_title,
+                    "for": str(rule_tpl.get("for", "5m")),
+                    "isPaused": is_hmg,
+                    "annotations": {
+                        "__dashboardUid__": dash_uid,
+                        "__panelId__": panel_id,
+                        "summary": str(rule_tpl.get("summary", rule_title))
+                        .replace("{{target}}", target_name)
+                        .replace("{{threshold}}", str(threshold)),
+                    },
+                    "labels": {
+                        "squad": squad,
+                        "env": env.lower(),
+                        "pack": pack["id"],
+                        "target": target_name,
+                        "severity": str(rule_tpl.get("severity", "warning")),
+                        "managed_by": "ephor",
+                        **{str(k): str(v) for k, v in target_labels.items()},
+                    },
+                    "data": [
+                        {
+                            "refId": "A",
+                            "datasourceUid": datasource,
+                            "model": {"expr": expr},
+                        }
+                    ],
+                }
+            )
+
+    provisioning = {
+        "apiVersion": 1,
+        "groups": [
+            {
+                "orgId": 1,
+                "name": f"paas-{squad}-{pack['id']}",
+                "folder": folder,
+                "interval": "1m",
+                "rules": generated_rules,
+            }
+        ],
+    }
+
+    file_path = f"alerting/paas/{squad}/{pack['id']}-batch.yaml"
+    yaml_content = yaml.safe_dump(provisioning, sort_keys=False, allow_unicode=True)
+
+    return {
+        "instance_id": instance.id,
+        "pack_id": pack["id"],
+        "squad": squad,
+        "targets_count": len(targets),
+        "rules_count": len(generated_rules),
+        "is_hmg_paused": is_hmg,
+        "files": {file_path: yaml_content},
+        "provisioning": provisioning,
+    }
+
+
+def render_remediation_manifest(
+    instance_id: str,
+    items: list[dict[str, Any]],
+    actor_email: str,
+) -> dict[str, Any]:
+    """Generate declarative remediation/<instance>/*.yaml files for batch PR remediation."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        category = str(item.get("category", "governance")).lower().replace(" ", "-")
+        grouped.setdefault(category, []).append(item)
+
+    files: dict[str, str] = {}
+    for category, cat_items in grouped.items():
+        manifest = {
+            "apiVersion": "ephor.io/v1alpha1",
+            "kind": "RemediationBatch",
+            "metadata": {
+                "instance": instance_id,
+                "category": category,
+                "requestedBy": actor_email,
+                "itemCount": len(cat_items),
+            },
+            "actions": [
+                {
+                    "resourceType": it.get("resource_type", "dashboard"),
+                    "uid": it.get("uid", ""),
+                    "title": it.get("title", ""),
+                    "action": it.get("recommended_action", "apply-governance-tags"),
+                    "patch": it.get("patch", {"add_tags": ["managed-by:ephor"]}),
+                }
+                for it in cat_items
+            ],
+        }
+        path = f"remediation/{instance_id}/{category}.yaml"
+        files[path] = yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True)
+
+    return {
+        "instance_id": instance_id,
+        "file_count": len(files),
+        "item_count": len(items),
+        "files": files,
+    }

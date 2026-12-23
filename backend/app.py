@@ -1,0 +1,774 @@
+"""Ephor Core API (FastAPI + psycopg_pool + /health + /metrics + DEMO_MODE + 5 Modules)."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+from typing import Any
+
+import yaml
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from backend import __version__
+from backend.core.audit_log import AuditLogService
+from backend.core.auditor import (
+    evaluate_governance,
+    generate_audit_pdf,
+    list_audit_snapshots,
+    save_audit_snapshot,
+)
+from backend.core.config import ROOT_DIR, GrafanaInstance, Settings, load_instances
+from backend.core.db import Database
+from backend.core.drift import compute_drift
+from backend.core.incidents import IncidentService
+from backend.core.packs import get_alert_pack, list_alert_packs
+from backend.core.rbac import RBACService, UserContext
+from backend.core.renderer import render_paas_batch, render_remediation_manifest, render_solution
+from backend.core.security import (
+    SecurityError,
+    escape_html,
+    sanitize_identifier,
+    validate_uuid,
+    validate_zip_upload,
+    verify_webhook_signature,
+)
+from backend.core.validator import lint_solution_spec
+from backend.demo.generator import generate_demo_grafana_state, seed_demo_database
+from backend.providers.registry import (
+    get_ai_provider,
+    get_cloud_providers,
+    get_git_provider,
+    get_notify_provider,
+    get_ticketing_provider,
+)
+
+
+class SolutionRequest(BaseModel):
+    instance_id: str = "prod-core"
+    yaml_content: str = Field(..., min_length=1)
+    git_provider: str | None = None
+
+
+class PaasBatchRequest(BaseModel):
+    instance_id: str = "prod-core"
+    pack_id: str
+    inventory_yaml: str = Field(..., min_length=1)
+    threshold_overrides: dict[str, float] = Field(default_factory=dict)
+    git_provider: str | None = None
+
+
+class RouteUpsertRequest(BaseModel):
+    squad_name: str = ""
+    slack_webhook: str = ""
+    teams_webhook: str = ""
+    telegram_chat_id: str = ""
+    discord_webhook: str = ""
+    ticketing_project: str = ""
+    cooldown_seconds: int = 300
+
+
+class RemediationPRRequest(BaseModel):
+    items: list[dict[str, Any]] = Field(..., min_length=1)
+    git_provider: str | None = None
+
+
+class UserUpdateRequest(BaseModel):
+    role: str
+    teams: list[str] | None = None
+
+
+class TeamCreateRequest(BaseModel):
+    slug: str
+    name: str
+    idp_group: str = ""
+    grafana_team_id: str = ""
+
+
+class RuntimeMetrics:
+    def __init__(self) -> None:
+        self.http_requests_total = 0
+        self.webhooks_received_total = 0
+        self.prs_opened_total = 0
+        self.last_audit_scores: dict[str, int] = {}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    cfg = settings or Settings.from_env()
+    db = Database(cfg.database_url)
+    instances = load_instances(cfg.instances_file)
+    instances_by_id: dict[str, GrafanaInstance] = {inst.id: inst for inst in instances}
+
+    rbac = RBACService(db, bootstrap_admins=cfg.bootstrap_admins)
+    audit_log = AuditLogService(db)
+    incidents = IncidentService(db, default_cooldown_seconds=cfg.cooldown_seconds)
+    metrics = RuntimeMetrics()
+
+    if cfg.demo_mode:
+        seed_demo_database(db, rbac, incidents, audit_log, instances)
+
+    app = FastAPI(
+        title="Ephor — Observability as Code & Governance for Grafana",
+        version=__version__,
+        docs_url="/api/docs",
+        redoc_url=None,
+    )
+
+    # Expose internals on app.state for tests & extensions
+    app.state.settings = cfg
+    app.state.db = db
+    app.state.rbac = rbac
+    app.state.audit_log = audit_log
+    app.state.incidents = incidents
+    app.state.instances = instances_by_id
+    app.state.metrics = metrics
+
+    @app.middleware("http")
+    async def count_requests(request: Request, call_next: Any) -> Response:
+        metrics.http_requests_total += 1
+        return await call_next(request)
+
+    def get_instance_or_404(instance_id: str) -> GrafanaInstance:
+        try:
+            clean_id = sanitize_identifier(instance_id, "instance_id")
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+        inst = instances_by_id.get(clean_id)
+        if not inst:
+            raise HTTPException(status_code=404, detail=f"Instance '{escape_html(clean_id)}' not found.")
+        return inst
+
+    def get_current_user(
+        x_forwarded_email: str | None = Header(default=None),
+        x_forwarded_user: str | None = Header(default=None),
+        x_forwarded_groups: str | None = Header(default=None),
+        x_ephor_demo_user: str | None = Header(default=None),
+    ) -> UserContext:
+        email = x_forwarded_email or ""
+        display_name = x_forwarded_user or ""
+        groups = x_forwarded_groups or ""
+
+        if not email and cfg.demo_mode:
+            email = x_ephor_demo_user or (
+                cfg.bootstrap_admins[0] if cfg.bootstrap_admins else "admin@acme.example.com"
+            )
+            if not display_name:
+                display_name = email.split("@")[0].replace(".", " ").title()
+
+        if not email:
+            raise HTTPException(
+                status_code=401,
+                detail="Missing authenticated identity header (X-Forwarded-Email).",
+            )
+        return rbac.resolve_user(email=email, display_name=display_name, forwarded_groups=groups)
+
+    def require_editor(user: UserContext = Depends(get_current_user)) -> UserContext:
+        if not user.is_editor:
+            raise HTTPException(status_code=403, detail="Editor or Admin role required.")
+        return user
+
+    def require_admin(user: UserContext = Depends(get_current_user)) -> UserContext:
+        if not user.is_admin:
+            raise HTTPException(status_code=403, detail="Admin role required.")
+        return user
+
+    # ------------------------------------------------------------------
+    # Observability: /health & /metrics
+    # ------------------------------------------------------------------
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        db_status = db.health_check()
+        if not db_status["ok"]:
+            raise HTTPException(status_code=503, detail="Database health check failed.")
+        return {
+            "status": "ok",
+            "version": __version__,
+            "demo_mode": cfg.demo_mode,
+            "database": db_status,
+            "instances_count": len(instances_by_id),
+        }
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    def prometheus_metrics() -> str:
+        firing_count = len(incidents.list_events(status="firing", limit=300))
+        lines = [
+            "# HELP ephor_http_requests_total Total HTTP requests served by Ephor API.",
+            "# TYPE ephor_http_requests_total counter",
+            f"ephor_http_requests_total {metrics.http_requests_total}",
+            "# HELP ephor_webhooks_received_total Total Grafana webhooks accepted.",
+            "# TYPE ephor_webhooks_received_total counter",
+            f"ephor_webhooks_received_total {metrics.webhooks_received_total}",
+            "# HELP ephor_prs_opened_total Total GitOps Pull Requests opened by Ephor.",
+            "# TYPE ephor_prs_opened_total counter",
+            f"ephor_prs_opened_total {metrics.prs_opened_total}",
+            "# HELP ephor_incidents_firing Current number of firing incidents.",
+            "# TYPE ephor_incidents_firing gauge",
+            f"ephor_incidents_firing {firing_count}",
+            "# HELP ephor_demo_mode Whether Ephor is running in synthetic DEMO_MODE.",
+            "# TYPE ephor_demo_mode gauge",
+            f"ephor_demo_mode {1 if cfg.demo_mode else 0}",
+        ]
+        for inst_id, score in metrics.last_audit_scores.items():
+            lines.append(f'ephor_audit_score{{instance="{inst_id}"}} {score}')
+        return "\n".join(lines) + "\n"
+
+    # ------------------------------------------------------------------
+    # Meta & Context
+    # ------------------------------------------------------------------
+    @app.get("/api/me")
+    def api_me(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
+        return {
+            "user": user.to_dict(),
+            "demo_mode": cfg.demo_mode,
+            "version": __version__,
+            "providers": {
+                "git": cfg.git_provider,
+                "notify": cfg.notify_provider,
+                "ticketing": cfg.ticketing_provider,
+                "secrets": cfg.secret_provider,
+                "ai": cfg.ai_provider,
+            },
+        }
+
+    @app.get("/api/instances")
+    def api_instances(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
+        return {"instances": [i.to_dict() for i in instances_by_id.values()]}
+
+    # ------------------------------------------------------------------
+    # Tab 1: Solutions (Onboarding OaC)
+    # ------------------------------------------------------------------
+    def _parse_yaml_or_400(raw_yaml: str) -> dict[str, Any]:
+        try:
+            parsed = yaml.safe_load(raw_yaml)
+        except yaml.YAMLError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid YAML: {escape_html(str(exc))}") from exc
+        if not isinstance(parsed, dict):
+            raise HTTPException(status_code=400, detail="YAML manifest must be a mapping/object.")
+        return parsed
+
+    @app.post("/api/solutions/lint")
+    def api_solutions_lint(
+        req: SolutionRequest,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        spec = _parse_yaml_or_400(req.yaml_content)
+        return lint_solution_spec(spec, inst)
+
+    @app.post("/api/solutions/render")
+    def api_solutions_render(
+        req: SolutionRequest,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        spec = _parse_yaml_or_400(req.yaml_content)
+        lint = lint_solution_spec(spec, inst)
+        rendered = render_solution(spec, inst)
+        return {"lint": lint, "rendered": rendered}
+
+    @app.post("/api/solutions/pr")
+    def api_solutions_pr(
+        req: SolutionRequest,
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        spec = _parse_yaml_or_400(req.yaml_content)
+        lint = lint_solution_spec(spec, inst)
+        if not lint["valid"]:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Blocking governance lint errors detected.", "lint": lint},
+            )
+
+        squad = str(spec.get("squad", "")).strip().lower()
+        try:
+            rbac.check_git_ownership(user, squad)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=escape_html(str(exc))) from exc
+
+        rendered = render_solution(spec, inst)
+        git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
+        branch = f"ephor/{squad}/{spec['service']}-{uuid.uuid4().hex[:6]}"
+        pr = git.create_pull_request(
+            repo=inst.git_repo,
+            base_branch=inst.git_branch,
+            branch_name=branch,
+            title=f"feat(oac): onboard {spec['service']} ({inst.environment})",
+            description=(
+                f"Automated Observability as Code onboarding by Ephor.\n"
+                f"- Instance: `{inst.id}` ({inst.environment})\n"
+                f"- Squad: `{squad}`\n"
+                f"- Dashboard UID: `{rendered['dashboard_uid']}` (schemaVersion 42)\n"
+                f"- Alert Rules: {rendered['rules_count']} (isPaused={rendered['is_hmg_paused']})"
+            ),
+            files=rendered["files"],
+        )
+        metrics.prs_opened_total += 1
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="solution.pr_opened",
+            resource_type="pull_request",
+            resource_id=f"PR#{pr.pr_number}",
+            instance_id=inst.id,
+            details={"service": spec["service"], "squad": squad, "pr_url": pr.pr_url},
+        )
+        return {"pull_request": pr.to_dict(), "rendered": rendered, "lint": lint}
+
+    @app.post("/api/solutions/upload-zip")
+    async def api_solutions_upload_zip(
+        file: UploadFile = File(...),
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        raw = await file.read()
+        try:
+            extracted = validate_zip_upload(raw)
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+        return {
+            "filename": escape_html(file.filename or "upload.zip"),
+            "files_count": len(extracted),
+            "files": [{"filename": f["filename"], "size": f["size"]} for f in extracted],
+        }
+
+    # ------------------------------------------------------------------
+    # Tab 2: PaaS & Infrastructure Batches
+    # ------------------------------------------------------------------
+    @app.get("/api/packs")
+    def api_list_packs(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
+        return {"packs": list_alert_packs()}
+
+    @app.post("/api/paas/render")
+    def api_paas_render(
+        req: PaasBatchRequest,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        pack = get_alert_pack(req.pack_id)
+        if not pack:
+            raise HTTPException(status_code=404, detail=f"Alert pack '{escape_html(req.pack_id)}' not found.")
+        inventory = _parse_yaml_or_400(req.inventory_yaml)
+        return render_paas_batch(inventory, pack, inst, req.threshold_overrides)
+
+    @app.post("/api/paas/pr")
+    def api_paas_pr(
+        req: PaasBatchRequest,
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        pack = get_alert_pack(req.pack_id)
+        if not pack:
+            raise HTTPException(status_code=404, detail=f"Alert pack '{escape_html(req.pack_id)}' not found.")
+        inventory = _parse_yaml_or_400(req.inventory_yaml)
+        squad = str(inventory.get("squad", "platform-sre")).strip().lower()
+        try:
+            rbac.check_git_ownership(user, squad)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=escape_html(str(exc))) from exc
+
+        rendered = render_paas_batch(inventory, pack, inst, req.threshold_overrides)
+        git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
+        branch = f"ephor/paas/{squad}/{pack['id']}-{uuid.uuid4().hex[:6]}"
+        pr = git.create_pull_request(
+            repo=inst.git_repo,
+            base_branch=inst.git_branch,
+            branch_name=branch,
+            title=f"feat(paas): batch {rendered['rules_count']} rules ({pack['id']} / {squad})",
+            description=(
+                f"Generated {rendered['rules_count']} alert rules across {rendered['targets_count']} targets "
+                f"using Ephor Alert Pack `{pack['id']}`."
+            ),
+            files=rendered["files"],
+        )
+        metrics.prs_opened_total += 1
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="paas.batch_pr_opened",
+            resource_type="pull_request",
+            resource_id=f"PR#{pr.pr_number}",
+            instance_id=inst.id,
+            details={"pack_id": pack["id"], "squad": squad, "rules_count": rendered["rules_count"]},
+        )
+        return {"pull_request": pr.to_dict(), "batch": rendered}
+
+    # ------------------------------------------------------------------
+    # Tab 3: Incident Center & Squad Routes
+    # ------------------------------------------------------------------
+    @app.post("/api/webhooks/grafana/{instance_id}", status_code=202)
+    async def api_grafana_webhook(
+        instance_id: str,
+        request: Request,
+        background_tasks: BackgroundTasks,
+        x_ephor_signature: str | None = Header(default=None),
+        x_ephor_webhook_token: str | None = Header(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any]:
+        """Isolated Grafana Webhook endpoint: fail-closed HMAC auth, HTTP 202 + BackgroundTasks."""
+        inst = get_instance_or_404(instance_id)
+        body = await request.body()
+
+        authenticated = verify_webhook_signature(
+            secret=cfg.webhook_secret,
+            payload=body,
+            provided_signature=x_ephor_signature,
+            provided_token=x_ephor_webhook_token or authorization,
+        )
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Invalid or missing webhook signature/token.")
+
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail="Webhook payload must be valid JSON.") from exc
+
+        metrics.webhooks_received_total += 1
+        notifier = get_notify_provider(cfg.notify_provider, demo_mode=cfg.demo_mode)
+        background_tasks.add_task(incidents.process_grafana_webhook, inst.id, payload, notifier)
+        return {
+            "accepted": True,
+            "status": "queued",
+            "instance_id": inst.id,
+        }
+
+    @app.get("/api/incidents")
+    def api_list_incidents(
+        instance_id: str = "",
+        status: str = "",
+        limit: int = 100,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        events = incidents.list_events(instance_id=instance_id, status=status, limit=limit)
+        return {"incidents": events, "count": len(events)}
+
+    @app.post("/api/incidents/{event_id}/ticket")
+    def api_open_incident_ticket(
+        event_id: str,
+        provider: str = "",
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        try:
+            clean_event_id = validate_uuid(event_id)
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+
+        ticketing = get_ticketing_provider(provider or cfg.ticketing_provider, demo_mode=cfg.demo_mode)
+        try:
+            result = incidents.open_ticket_for_event(
+                event_id=clean_event_id,
+                ticketing_provider=ticketing,
+                actor_email=user.email,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=escape_html(str(exc))) from exc
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=escape_html(str(exc))) from exc
+
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="incident.ticket_opened",
+            resource_type="ticket",
+            resource_id=result["ticket_id"],
+            details=result,
+        )
+        return result
+
+    @app.get("/api/routes")
+    def api_list_routes(
+        instance_id: str = "",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        routes = incidents.list_routes(instance_id=instance_id)
+        summary = {
+            "total": len(routes),
+            "completa": sum(1 for r in routes if r["status"] == "Completa"),
+            "parcial": sum(1 for r in routes if r["status"] == "Parcial"),
+            "pendente": sum(1 for r in routes if r["status"] == "Pendente"),
+        }
+        return {"routes": routes, "summary": summary}
+
+    @app.put("/api/routes/{instance_id}/{squad_slug}")
+    def api_upsert_route(
+        instance_id: str,
+        squad_slug: str,
+        req: RouteUpsertRequest,
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        clean_slug = sanitize_identifier(squad_slug, "squad_slug").lower()
+        if not user.can_manage_squad(clean_slug):
+            raise HTTPException(
+                status_code=403,
+                detail=f"You do not have permission to edit route for squad '{escape_html(clean_slug)}'.",
+            )
+        try:
+            route = incidents.upsert_route(
+                instance_id=inst.id,
+                squad_slug=clean_slug,
+                squad_name=req.squad_name or clean_slug,
+                slack_webhook=req.slack_webhook,
+                teams_webhook=req.teams_webhook,
+                telegram_chat_id=req.telegram_chat_id,
+                discord_webhook=req.discord_webhook,
+                ticketing_project=req.ticketing_project,
+                cooldown_seconds=req.cooldown_seconds,
+                updated_by=user.email,
+            )
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="route.updated",
+            resource_type="alert_route",
+            resource_id=f"{inst.id}/{clean_slug}",
+            instance_id=inst.id,
+            details={"status": route["status"], "missing_channels": route["missing_channels"]},
+        )
+        return {"route": route}
+
+    # ------------------------------------------------------------------
+    # Tab 4: Deep Governance Audit, Multi-Cloud, Drift, PDF & AI Insights
+    # ------------------------------------------------------------------
+    def _build_audit_report(inst: GrafanaInstance) -> tuple[dict[str, Any], dict[str, Any]]:
+        state = generate_demo_grafana_state(inst.id)
+        report = evaluate_governance(
+            inst.id,
+            state["dashboards"],
+            state["alerts"],
+            state["notification_policies"],
+        )
+        metrics.last_audit_scores[inst.id] = report["score"]
+        return report, state
+
+    @app.get("/api/audit/{instance_id}")
+    def api_audit(
+        instance_id: str,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        report, _ = _build_audit_report(inst)
+        snapshots = list_audit_snapshots(db, inst.id)
+        return {
+            "instance": inst.to_dict(),
+            "report": report,
+            "snapshots": snapshots,
+        }
+
+    @app.post("/api/audit/{instance_id}/snapshot")
+    def api_audit_snapshot(
+        instance_id: str,
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        report, _ = _build_audit_report(inst)
+        snap = save_audit_snapshot(db, report)
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="audit.snapshot_saved",
+            resource_type="audit_snapshot",
+            resource_id=snap["id"],
+            instance_id=inst.id,
+            details={"score": snap["score"]},
+        )
+        return {"snapshot": snap}
+
+    @app.get("/api/audit/{instance_id}/pdf")
+    def api_audit_pdf(
+        instance_id: str,
+        user: UserContext = Depends(get_current_user),
+    ) -> Response:
+        inst = get_instance_or_404(instance_id)
+        report, _ = _build_audit_report(inst)
+        pdf_bytes = generate_audit_pdf(report, instance_name=inst.name)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="ephor-audit-{inst.id}.pdf"'
+            },
+        )
+
+    @app.get("/api/audit/{instance_id}/multicloud")
+    def api_audit_multicloud(
+        instance_id: str,
+        provider: str = "all",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        providers = get_cloud_providers(demo_mode=cfg.demo_mode)
+        if provider != "all" and provider in providers:
+            selected = {provider: providers[provider]}
+        else:
+            selected = providers
+        results = {name: p.audit(scope=inst.id) for name, p in selected.items()}
+        return {"instance_id": inst.id, "clouds": results}
+
+    @app.get("/api/audit/{instance_id}/drift")
+    def api_audit_drift(
+        instance_id: str,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        _, state = _build_audit_report(inst)
+        return compute_drift(
+            inst.id,
+            git_dashboards=state["git_dashboards"],
+            live_dashboards=state["dashboards"],
+            git_alerts=state["git_alerts"],
+            live_alerts=state["alerts"],
+        )
+
+    @app.get("/api/audit/{instance_id}/ai-insights")
+    def api_audit_ai_insights(
+        instance_id: str,
+        provider: str = "",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        report, _ = _build_audit_report(inst)
+        ai = get_ai_provider(provider or cfg.ai_provider, model=cfg.ai_model, demo_mode=cfg.demo_mode)
+        return ai.generate_executive_insights(report)
+
+    @app.post("/api/audit/{instance_id}/remediation-pr")
+    def api_audit_remediation_pr(
+        instance_id: str,
+        req: RemediationPRRequest,
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        remediation = render_remediation_manifest(inst.id, req.items, user.email)
+        git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
+        branch = f"ephor/remediation/{inst.id}-{uuid.uuid4().hex[:6]}"
+        pr = git.create_pull_request(
+            repo=inst.git_repo,
+            base_branch=inst.git_branch,
+            branch_name=branch,
+            title=f"fix(governance): remediate {remediation['item_count']} findings on {inst.id}",
+            description=(
+                f"Batch governance remediation generated by Ephor Auditor.\n"
+                f"- Instance: `{inst.id}`\n"
+                f"- Files: {', '.join(remediation['files'].keys())}"
+            ),
+            files=remediation["files"],
+        )
+        metrics.prs_opened_total += 1
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="audit.remediation_pr_opened",
+            resource_type="pull_request",
+            resource_id=f"PR#{pr.pr_number}",
+            instance_id=inst.id,
+            details={"items": remediation["item_count"], "files": list(remediation["files"].keys())},
+        )
+        return {"pull_request": pr.to_dict(), "remediation": remediation}
+
+    # ------------------------------------------------------------------
+    # Tab 5: Access, RBAC, Team Sync & Immutable Audit Trail
+    # ------------------------------------------------------------------
+    @app.get("/api/access/users")
+    def api_access_users(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
+        return {"users": rbac.list_users()}
+
+    @app.put("/api/access/users/{user_id}")
+    def api_access_update_user(
+        user_id: str,
+        req: UserUpdateRequest,
+        admin: UserContext = Depends(require_admin),
+    ) -> dict[str, Any]:
+        try:
+            clean_uid = validate_uuid(user_id)
+            updated = rbac.set_user_role(clean_uid, req.role)
+            if req.teams is not None:
+                updated["teams"] = rbac.set_user_teams(clean_uid, req.teams)
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=escape_html(str(exc))) from exc
+
+        audit_log.record(
+            actor_email=admin.email,
+            actor_role=admin.role,
+            action="rbac.user_updated",
+            resource_type="user",
+            resource_id=clean_uid,
+            details={"role": req.role, "teams": updated["teams"]},
+        )
+        return {"user": updated}
+
+    @app.get("/api/access/teams")
+    def api_access_teams(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
+        return {"teams": rbac.list_teams()}
+
+    @app.post("/api/access/teams")
+    def api_access_create_team(
+        req: TeamCreateRequest,
+        admin: UserContext = Depends(require_admin),
+    ) -> dict[str, Any]:
+        try:
+            team = rbac.ensure_team(
+                slug=req.slug,
+                name=req.name,
+                idp_group=req.idp_group,
+                grafana_team_id=req.grafana_team_id,
+            )
+        except SecurityError as exc:
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+
+        audit_log.record(
+            actor_email=admin.email,
+            actor_role=admin.role,
+            action="rbac.team_created",
+            resource_type="team",
+            resource_id=team["slug"],
+            details={"idp_group": team["idp_group"]},
+        )
+        return {"team": team}
+
+    @app.get("/api/access/audit-log")
+    def api_access_audit_log(
+        limit: int = 100,
+        instance_id: str = "",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        return {"entries": audit_log.list_entries(limit=limit, instance_id=instance_id)}
+
+    # ------------------------------------------------------------------
+    # Local/Offline SPA Frontend (Zero External CDN)
+    # ------------------------------------------------------------------
+    frontend_dir = ROOT_DIR / "frontend"
+    if (frontend_dir / "css").is_dir():
+        app.mount("/css", StaticFiles(directory=str(frontend_dir / "css")), name="css")
+    if (frontend_dir / "js").is_dir():
+        app.mount("/js", StaticFiles(directory=str(frontend_dir / "js")), name="js")
+
+    @app.get("/", include_in_schema=False)
+    def serve_index() -> Response:
+        index_path = Path(frontend_dir / "index.html")
+        if index_path.is_file():
+            return FileResponse(str(index_path))
+        return PlainTextResponse("Ephor API running. Frontend not built yet.")
+
+    return app
+
+
+app = create_app()

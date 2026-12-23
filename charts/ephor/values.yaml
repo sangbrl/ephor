@@ -1,0 +1,38 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/sangbrl/ephor
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: ""
+  # Native support for AWS IRSA, Azure Workload Identity, and GCP Workload Identity
+  annotations: {}
+    # eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ephor-audit-readonly
+    # azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+    # iam.gke.io/gcp-service-account: ephor-audit@my-project.iam.gserviceaccount.com
+
+service:
+  type: ClusterIP
+  port: 8000
+
+env:
+  DEMO_MODE: "false"
+  EPHOR_BOOTSTRAP_ADMINS: "admin@example.com"
+  EPHOR_GIT_PROVIDER: "github"
+  EPHOR_NOTIFY_PROVIDER: "slack"
+  EPHOR_TICKETING_PROVIDER: "github_issues"
+  EPHOR_SECRET_PROVIDER: "env"
+  EPHOR_AI_PROVIDER: "disabled"
+
+existingSecret: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi

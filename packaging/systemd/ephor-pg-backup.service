@@ -1,0 +1,9 @@
+[Unit]
+Description=Ephor Daily PostgreSQL Backup (14-day retention)
+
+[Service]
+Type=oneshot
+User=ephor
+Group=ephor
+EnvironmentFile=/etc/ephor/config.env
+ExecStart=/bin/bash -c 'mkdir -p /var/backups/ephor && pg_dump "$DATABASE_URL" | gzip > "/var/backups/ephor/ephor-$(date +%%Y%%m%%d).sql.gz" && find /var/backups/ephor -name "ephor-*.sql.gz" -mtime +14 -delete'

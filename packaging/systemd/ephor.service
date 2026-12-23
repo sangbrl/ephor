@@ -1,0 +1,22 @@
+[Unit]
+Description=Ephor Observability as Code & Governance API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ephor
+Group=ephor
+WorkingDirectory=/opt/ephor
+EnvironmentFile=/etc/ephor/config.env
+ExecStart=/opt/ephor/.venv/bin/uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers 2
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/ephor
+
+[Install]
+WantedBy=multi-user.target

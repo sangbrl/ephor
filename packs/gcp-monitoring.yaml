@@ -1,0 +1,30 @@
+id: gcp-monitoring
+name: "GCP — Cloud Monitoring (Cloud SQL, GKE, Cloud Run)"
+category: "Multi-Cloud"
+datasource_type: "stackdriver"
+description: "Google Cloud Monitoring alert rules for Cloud SQL, GKE, and Cloud Run."
+rules:
+  - id: gcp_sql_cpu
+    title: "GCP Cloud SQL High CPU"
+    expr: 'cloudsql.googleapis.com/database/cpu/utilization{database_id="{{target}}"} * 100 > {{threshold}}'
+    default_threshold: 85
+    unit: "%"
+    for: "5m"
+    severity: "warning"
+    summary: "Cloud SQL {{target}} CPU utilization exceeded {{threshold}}%."
+  - id: gcp_sql_disk
+    title: "GCP Cloud SQL Disk Saturation"
+    expr: 'cloudsql.googleapis.com/database/disk/utilization{database_id="{{target}}"} * 100 > {{threshold}}'
+    default_threshold: 85
+    unit: "%"
+    for: "10m"
+    severity: "critical"
+    summary: "Cloud SQL {{target}} disk utilization exceeded {{threshold}}%."
+  - id: gcp_cloudrun_5xx
+    title: "GCP Cloud Run 5xx Error Rate"
+    expr: 'run.googleapis.com/request_count{service_name="{{target}}",response_code_class="5xx"} > {{threshold}}'
+    default_threshold: 15
+    unit: "count"
+    for: "5m"
+    severity: "critical"
+    summary: "Cloud Run service {{target}} exceeded {{threshold}} 5xx errors."

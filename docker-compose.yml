@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ephor-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ephor
+      POSTGRES_USER: ephor
+      POSTGRES_PASSWORD: ${EPHOR_PG_PASSWORD:-ephor-local-dev-pass}
+    volumes:
+      - ephor_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ephor -d ephor"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  ephor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ephor-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${EPHOR_PORT:-8000}:8000"
+    environment:
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DATABASE_URL: postgresql://ephor:${EPHOR_PG_PASSWORD:-ephor-local-dev-pass}@postgres:5432/ephor
+      EPHOR_BOOTSTRAP_ADMINS: ${EPHOR_BOOTSTRAP_ADMINS:-admin@acme.example.com}
+      EPHOR_WEBHOOK_SECRET: ${EPHOR_WEBHOOK_SECRET:-ephor-demo-webhook-secret}
+      EPHOR_AI_PROVIDER: ${EPHOR_AI_PROVIDER:-disabled}
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  ephor_pgdata:
