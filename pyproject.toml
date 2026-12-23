@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ephor"
-version = "1.0.0"
+version = "0.1.0.dev0"
 description = "Ephor — Open Source Observability as Code & Governance Platform for Grafana"
 readme = "README.md"
 license = { text = "Apache-2.0" }

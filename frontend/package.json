@@ -1,8 +1,8 @@
 {
   "name": "ephor-frontend",
-  "version": "1.0.0",
+  "version": "0.1.0-dev",
   "private": true,
-  "description": "Ephor UI — 100% Local/Offline SPA (Zero External CDN)",
+  "description": "Ephor UI \u2014 100% Local/Offline SPA (Zero External CDN)",
   "scripts": {
     "build:css": "tailwindcss -i ./src/input.css -o ./css/app.min.css --minify"
   },

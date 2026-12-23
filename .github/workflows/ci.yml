@@ -1,4 +1,4 @@
-name: CI — Lint, Test & Security Scan
+name: CI — Lint, Version Sync, Test & Security Scan
 
 on:
   push:
@@ -23,8 +23,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
+      - name: Check single-source version sync
+        run: python3 scripts/version.py check
+
       - name: Run Ruff lint
-        run: ruff check backend/
+        run: ruff check backend/ scripts/
 
       - name: Run Pytest suite
         run: pytest -v

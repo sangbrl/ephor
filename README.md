@@ -45,6 +45,7 @@ ephor apply service.yaml --instance production --out ./rendered
 ## Documentation & Packaging
 
 - **Networking, Firewall Matrix & Sizing:** [docs/NETWORKING.md](docs/NETWORKING.md)
+- **Versioning & Release Policy:** [docs/VERSIONING.md](docs/VERSIONING.md) | [CHANGELOG.md](CHANGELOG.md)
 - **Contributing & Custom Adapters:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Linux `.deb`/`.rpm` + Systemd + Hardened Nginx:** `packaging/`
 - **Kubernetes Helm Chart (IRSA / Workload Identity):** `charts/ephor/`

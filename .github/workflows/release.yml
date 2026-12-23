@@ -10,7 +10,37 @@ permissions:
   packages: write
 
 jobs:
+  validate-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      minor_tag: ${{ steps.meta.outputs.minor_tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate tag matches VERSION and detect pre-release
+        id: meta
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          FILE_VER="$(tr -d '[:space:]' < VERSION)"
+          if [ "$TAG_VER" != "$FILE_VER" ]; then
+            echo "ERROR: Git tag v${TAG_VER} does not match VERSION (${FILE_VER})" >&2
+            exit 1
+          fi
+          python3 scripts/version.py check
+          MINOR="$(echo "$TAG_VER" | awk -F. '{print $1"."$2}')"
+          if [[ "$TAG_VER" == *-* ]]; then
+            IS_PRE="true"
+          else
+            IS_PRE="false"
+          fi
+          echo "version=${TAG_VER}" >> "$GITHUB_OUTPUT"
+          echo "minor_tag=${MINOR}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
   docker-multiarch:
+    needs: validate-tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,17 +58,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Compute Docker tags
+        id: tags
+        run: |
+          VER="${{ needs.validate-tag.outputs.version }}"
+          MINOR="${{ needs.validate-tag.outputs.minor_tag }}"
+          REPO="ghcr.io/${{ github.repository }}"
+          if [ "${{ needs.validate-tag.outputs.is_prerelease }}" = "true" ]; then
+            TAGS="${REPO}:${VER},${REPO}:staging"
+          else
+            TAGS="${REPO}:${VER},${REPO}:${MINOR},${REPO}:latest"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push multi-arch image
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+          tags: ${{ steps.tags.outputs.tags }}
 
   linux-packages:
+    needs: validate-tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,20 +91,24 @@ jobs:
 
       - name: Build .deb and .rpm packages
         env:
-          EPHOR_VERSION: ${{ github.ref_name }}
+          EPHOR_VERSION: ${{ needs.validate-tag.outputs.version }}
         run: |
           mkdir -p dist
-          nfpm pkg --config packaging/nfpm.yaml --packager deb --target dist/ephor_amd64.deb
-          nfpm pkg --config packaging/nfpm.yaml --packager rpm --target dist/ephor_amd64.rpm
+          nfpm pkg --config packaging/nfpm.yaml --packager deb --target dist/ephor_${EPHOR_VERSION}_amd64.deb
+          nfpm pkg --config packaging/nfpm.yaml --packager rpm --target dist/ephor_${EPHOR_VERSION}_amd64.rpm
 
-      - name: Upload GitHub Release assets
+      - name: Publish GitHub Release / Pre-release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ needs.validate-tag.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
           files: |
-            dist/ephor_amd64.deb
-            dist/ephor_amd64.rpm
+            dist/ephor_*_amd64.deb
+            dist/ephor_*_amd64.rpm
 
   helm-chart:
+    needs: validate-tag
+    if: needs.validate-tag.outputs.is_prerelease == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +116,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@v4
 
-      - name: Package and push Helm Chart to GHCR OCI
+      - name: Package and push stable Helm Chart to GHCR OCI
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm package charts/ephor --destination dist/
