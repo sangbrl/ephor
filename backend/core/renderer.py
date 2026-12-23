@@ -47,24 +47,92 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
 
     panels_spec = list(spec.get("panels") or [])
     if not panels_spec:
+        rps_expr = f'sum(rate(http_requests_total{{service="{service}"}}[5m]))'
+        err_expr = (
+            f'100 * sum(rate(http_requests_total{{service="{service}",status=~"5.."}}[5m])) '
+            f'/ clamp_min(sum(rate(http_requests_total{{service="{service}"}}[5m])), 1)'
+        )
+        avail_expr = f"100 - ({err_expr})"
+        p95_expr = (
+            f'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{{service="{service}"}}[5m])) by (le))'
+        )
+        sat_expr = (
+            f'100 * sum(container_memory_working_set_bytes{{app="{service}"}}) '
+            f'/ clamp_min(sum(kube_pod_container_resource_limits{{app="{service}",resource="memory"}}), 1)'
+        )
         panels_spec = [
+            # Top KPI Stat Row (4 x w:6 = 24 cols, h:4)
+            {
+                "title": f"{service} — Availability (SLO)",
+                "type": "stat",
+                "expr": avail_expr,
+                "unit": "percent",
+                "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+                "thresholds": [
+                    {"color": "red", "value": None},
+                    {"color": "orange", "value": 99.0},
+                    {"color": "green", "value": 99.9},
+                ],
+            },
+            {
+                "title": f"{service} — Current Throughput",
+                "type": "stat",
+                "expr": rps_expr,
+                "unit": "reqps",
+                "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+            },
+            {
+                "title": f"{service} — 5xx Error Rate",
+                "type": "stat",
+                "expr": err_expr,
+                "unit": "percent",
+                "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+                "thresholds": [
+                    {"color": "green", "value": None},
+                    {"color": "orange", "value": 1.0},
+                    {"color": "red", "value": 5.0},
+                ],
+            },
+            {
+                "title": f"{service} — Latency P95",
+                "type": "stat",
+                "expr": p95_expr,
+                "unit": "s",
+                "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+                "thresholds": [
+                    {"color": "green", "value": None},
+                    {"color": "orange", "value": 0.5},
+                    {"color": "red", "value": 0.8},
+                ],
+            },
+            # Golden Signals Timeseries Grid (2x2 x w:12 = 24 cols, h:8)
             {
                 "title": f"{service} — Request Rate (RPS)",
                 "type": "timeseries",
-                "expr": f'sum(rate(http_requests_total{{service="{service}"}}[5m]))',
+                "expr": rps_expr,
                 "unit": "reqps",
+                "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
             },
             {
                 "title": f"{service} — Error Rate (%)",
                 "type": "timeseries",
-                "expr": f'100 * sum(rate(http_requests_total{{service="{service}",status=~"5.."}}[5m])) / clamp_min(sum(rate(http_requests_total{{service="{service}"}}[5m])), 1)',
+                "expr": err_expr,
                 "unit": "percent",
+                "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
             },
             {
                 "title": f"{service} — Latency P95",
                 "type": "timeseries",
-                "expr": f'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{{service="{service}"}}[5m])) by (le))',
+                "expr": p95_expr,
                 "unit": "s",
+                "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12},
+            },
+            {
+                "title": f"{service} — CPU & Memory Saturation (%)",
+                "type": "timeseries",
+                "expr": sat_expr,
+                "unit": "percent",
+                "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
             },
         ]
 
@@ -74,6 +142,13 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
         panel_ds_type = str(p.get("datasource_type") or datasource_type)
         col = ((idx - 1) % 2) * 12
         row = ((idx - 1) // 2) * 8
+        grid_pos = dict(p["gridPos"]) if isinstance(p.get("gridPos"), dict) else {"h": 8, "w": 12, "x": col, "y": row}
+        defaults: dict[str, Any] = {
+            "unit": str(p.get("unit", "short")),
+            "color": {"mode": "thresholds" if p.get("thresholds") else "palette-classic"},
+        }
+        if p.get("thresholds"):
+            defaults["thresholds"] = {"mode": "absolute", "steps": list(p["thresholds"])}
         panels.append(
             {
                 "id": idx,
@@ -83,12 +158,9 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
                     "type": panel_ds_type,
                     "uid": panel_ds,
                 },
-                "gridPos": {"h": 8, "w": 12, "x": col, "y": row},
+                "gridPos": grid_pos,
                 "fieldConfig": {
-                    "defaults": {
-                        "unit": str(p.get("unit", "short")),
-                        "color": {"mode": "palette-classic"},
-                    },
+                    "defaults": defaults,
                     "overrides": [],
                 },
                 "targets": [
@@ -116,11 +188,15 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
 
     alerts_spec = list(spec.get("alerts") or [])
     if not alerts_spec:
+        err_panel = next(
+            (p for p in panels if p["type"] == "timeseries" and "Error Rate" in p["title"]),
+            panels[0],
+        )
         alerts_spec = [
             {
                 "name": f"{service} High 5xx Error Rate",
-                "panel_id": 2 if len(panels) >= 2 else 1,
-                "expr": panels[1]["targets"][0]["expr"] if len(panels) >= 2 else "up == 0",
+                "panel_id": err_panel["id"],
+                "expr": err_panel["targets"][0]["expr"],
                 "threshold": 5.0,
                 "for": "5m",
                 "severity": "critical",

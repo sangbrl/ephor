@@ -110,11 +110,15 @@ def test_services_schema42_staging_pause_and_blocking_linter() -> None:
     rendered = render_resp.json()["rendered"]
     assert rendered["dashboard"]["schemaVersion"] == 42
     assert rendered["dashboard"]["editable"] is True
+    panels = rendered["dashboard"]["panels"]
+    assert len(panels) == 8
+    assert sum(1 for p in panels if p["type"] == "stat") == 4
+    assert sum(1 for p in panels if p["type"] == "timeseries") == 4
     assert rendered["alerts_paused_by_env"] is True
     rule = rendered["alerting"]["groups"][0]["rules"][0]
     assert rule["isPaused"] is True
     assert rule["annotations"]["__dashboardUid__"] == rendered["dashboard_uid"]
-    assert rule["annotations"]["__panelId__"]
+    assert rule["annotations"]["__panelId__"] == "6"
 
 
 def test_alert_packs_and_bulk_generation() -> None:

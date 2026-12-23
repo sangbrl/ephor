@@ -24,13 +24,13 @@ tags:
   - domain:ecommerce
 alerts:
   - name: "Checkout BFF High 5xx Rate"
-    panel_id: 2
+    panel_id: 6
     threshold: 5.0
     for: 5m
     severity: critical
     summary: "5xx error rate exceeded 5% on checkout-bff."
   - name: "Checkout BFF High Latency P95"
-    panel_id: 3
+    panel_id: 7
     threshold: 0.8
     for: 10m
     severity: warning

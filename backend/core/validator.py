@@ -112,7 +112,7 @@ def lint_service_spec(spec: dict[str, Any], instance: GrafanaInstance) -> dict[s
 
     # 4. Alerts validation (__panelId__, severity, runbook)
     panels = list(spec.get("panels") or [])
-    panel_count = len(panels) if panels else 3
+    panel_count = len(panels) if panels else 8
     for idx, alert in enumerate(list(spec.get("alerts") or []), start=1):
         name = str(alert.get("name", "")).strip()
         if not name:
