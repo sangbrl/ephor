@@ -34,6 +34,7 @@ from backend.core.auditor import (
 from backend.core.config import ROOT_DIR, GrafanaInstance, Settings, load_instances
 from backend.core.db import Database
 from backend.core.drift import compute_drift
+from backend.core.grafana_client import GrafanaClient
 from backend.core.incidents import IncidentService
 from backend.core.packs import get_alert_pack, list_alert_packs
 from backend.core.rbac import RBACService, UserContext
@@ -53,6 +54,7 @@ from backend.providers.registry import (
     get_cloud_providers,
     get_git_provider,
     get_notify_provider,
+    get_secret_provider,
     get_ticketing_provider,
 )
 
@@ -544,11 +546,59 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return {"route": route}
 
+    @app.post("/api/routes/{instance_id}/sync-grafana")
+    def api_sync_routes_from_grafana(
+        instance_id: str,
+        admin: UserContext = Depends(require_admin),
+    ) -> dict[str, Any]:
+        """Sync real Grafana Teams into the Squad Route Catalog (or demo teams in DEMO_MODE)."""
+        inst = get_instance_or_404(instance_id)
+        if cfg.demo_mode:
+            synced = rbac.list_teams()
+        else:
+            secret_provider = get_secret_provider(cfg.secret_provider)
+            gf = GrafanaClient(inst, secret_provider)
+            gf_teams = gf.fetch_teams()
+            synced = []
+            for t in gf_teams:
+                rbac.ensure_team(
+                    slug=t["slug"],
+                    name=t["name"],
+                    grafana_team_id=t["grafana_team_id"],
+                )
+                existing = db.fetchone(
+                    "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND squad_slug = %s",
+                    (inst.id, t["slug"]),
+                )
+                if not existing:
+                    incidents.upsert_route(
+                        instance_id=inst.id,
+                        squad_slug=t["slug"],
+                        squad_name=t["name"],
+                        updated_by=admin.email,
+                    )
+                synced.append(t)
+        audit_log.record(
+            actor_email=admin.email,
+            actor_role=admin.role,
+            action="routes.synced_from_grafana",
+            resource_type="alert_route",
+            resource_id=inst.id,
+            instance_id=inst.id,
+            details={"teams_synced": len(synced)},
+        )
+        return {"instance_id": inst.id, "teams_synced": len(synced)}
+
     # ------------------------------------------------------------------
     # Tab 4: Deep Governance Audit, Multi-Cloud, Drift, PDF & AI Insights
     # ------------------------------------------------------------------
     def _build_audit_report(inst: GrafanaInstance) -> tuple[dict[str, Any], dict[str, Any]]:
-        state = generate_demo_grafana_state(inst.id)
+        if cfg.demo_mode:
+            state = generate_demo_grafana_state(inst.id)
+        else:
+            secret_provider = get_secret_provider(cfg.secret_provider)
+            gf = GrafanaClient(inst, secret_provider)
+            state = gf.fetch_live_state()
         report = evaluate_governance(
             inst.id,
             state["dashboards"],

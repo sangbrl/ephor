@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from typing import Any
 
+import httpx
+
 from backend.providers.cloud.base import CloudAuditFinding, CloudAuditProvider
 
 
@@ -13,7 +15,8 @@ class PrometheusZabbixAuditProvider(CloudAuditProvider):
     auth_mechanism = "Read-Only API Token / mTLS"
 
     def audit(self, scope: str = "default") -> dict[str, Any]:
-        if self.demo_mode or not (os.getenv("PROMETHEUS_URL") or os.getenv("ZABBIX_URL")):
+        prom_url = os.getenv("PROMETHEUS_URL", "").rstrip("/")
+        if self.demo_mode or not prom_url:
             findings = [
                 CloudAuditFinding(
                     provider="prometheus",
@@ -49,12 +52,43 @@ class PrometheusZabbixAuditProvider(CloudAuditProvider):
                 "findings": [f.to_dict() for f in findings],
             }
 
+        headers: dict[str, str] = {"Accept": "application/json"}
+        token = os.getenv("PROMETHEUS_TOKEN", "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        findings_live: list[CloudAuditFinding] = []
+        active_targets: list[dict[str, Any]] = []
+        with httpx.Client(timeout=15.0, headers=headers) as client:
+            resp = client.get(f"{prom_url}/api/v1/targets")
+            resp.raise_for_status()
+            active_targets = resp.json().get("data", {}).get("activeTargets", [])
+
+        down_targets = [t for t in active_targets if t.get("health") != "up"]
+        for t in down_targets[:50]:
+            labels = t.get("labels") or {}
+            findings_live.append(
+                CloudAuditFinding(
+                    provider="prometheus",
+                    resource_id=str(t.get("scrapeUrl") or labels.get("instance") or "unknown"),
+                    resource_type=f"Prometheus Job ({labels.get('job', 'unknown')})",
+                    region="on-prem",
+                    severity="high",
+                    category="scrape-target-down",
+                    title=f"Scrape target '{labels.get('instance', 'unknown')}' is {t.get('health', 'down')}",
+                    recommendation="Inspect exporter health and network reachability.",
+                    auth_mode="Read-Only API",
+                    tags={str(k): str(v) for k, v in labels.items()},
+                )
+            )
+
+        total = len(active_targets)
+        compliant_pct = round(((total - len(down_targets)) / max(total, 1)) * 100, 1)
         return {
             "provider": self.provider_name,
             "auth_mechanism": self.auth_mechanism,
             "scope": scope,
-            "resources_scanned": 0,
-            "compliant_pct": 100.0,
-            "findings": [],
-            "note": "Connected to live Prometheus/Zabbix read-only endpoints.",
+            "resources_scanned": total,
+            "compliant_pct": compliant_pct,
+            "findings": [f.to_dict() for f in findings_live],
         }

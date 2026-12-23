@@ -13,9 +13,11 @@ import yaml
 from backend.core.auditor import evaluate_governance, generate_audit_pdf
 from backend.core.config import Settings, load_instances
 from backend.core.drift import compute_drift
+from backend.core.grafana_client import GrafanaClient
 from backend.core.renderer import render_solution
 from backend.core.validator import lint_solution_spec
 from backend.demo.generator import generate_demo_grafana_state
+from backend.providers.registry import get_secret_provider
 
 
 def _select_instance(instance_id: str):
@@ -24,12 +26,19 @@ def _select_instance(instance_id: str):
     if instance_id not in instances:
         available = ", ".join(instances.keys())
         raise SystemExit(f"Error: instance '{instance_id}' not found. Available: {available}")
-    return instances[instance_id]
+    return cfg, instances[instance_id]
+
+
+def _load_grafana_state(cfg: Settings, inst, git_dir: str = "") -> dict:
+    if cfg.demo_mode:
+        return generate_demo_grafana_state(inst.id)
+    secret_provider = get_secret_provider(cfg.secret_provider)
+    return GrafanaClient(inst, secret_provider).fetch_live_state(git_repo_dir=git_dir)
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    inst = _select_instance(args.instance)
-    state = generate_demo_grafana_state(inst.id)
+    cfg, inst = _select_instance(args.instance)
+    state = _load_grafana_state(cfg, inst)
     report = evaluate_governance(
         inst.id,
         state["dashboards"],
@@ -69,7 +78,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    inst = _select_instance(args.instance)
+    _cfg, inst = _select_instance(args.instance)
     manifest_path = Path(args.manifest)
     if not manifest_path.is_file():
         print(f"Error: file not found: {manifest_path}", file=sys.stderr)
@@ -88,8 +97,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
 
 
 def cmd_diff(args: argparse.Namespace) -> int:
-    inst = _select_instance(args.instance)
-    state = generate_demo_grafana_state(inst.id)
+    cfg, inst = _select_instance(args.instance)
+    state = _load_grafana_state(cfg, inst, git_dir=getattr(args, "git_dir", ""))
     drift = compute_drift(
         inst.id,
         git_dashboards=state["git_dashboards"],
@@ -114,7 +123,7 @@ def cmd_diff(args: argparse.Namespace) -> int:
 
 
 def cmd_apply(args: argparse.Namespace) -> int:
-    inst = _select_instance(args.instance)
+    _cfg, inst = _select_instance(args.instance)
     manifest_path = Path(args.manifest)
     if not manifest_path.is_file():
         print(f"Error: file not found: {manifest_path}", file=sys.stderr)

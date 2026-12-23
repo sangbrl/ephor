@@ -210,7 +210,7 @@ targets:
         (r) => `
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px;">
         <span class="muted">${esc(r.title)} (${esc(r.unit)})</span>
-        <input class="input pack-thr" data-rule-id="${esc(r.id)}" type="number" step="any" value="${esc(r.default_threshold)}" style="width:110px;" />
+        <input class="input pack-thr" data-rule-id="${esc(r.id)}" type="number" step="any" value="${esc(r.default_threshold)}" style="width:150px;" />
       </div>`
       )
       .join("");
