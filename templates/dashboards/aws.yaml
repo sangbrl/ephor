@@ -1,0 +1,176 @@
+# AWS CloudWatch Dashboard Templates (10 most widely used production services)
+provider: aws
+datasource_type: cloudwatch
+default_datasource: cloudwatch-prod
+templates:
+  - id: aws-ec2
+    name: "AWS EC2 — Compute Instances"
+    category: "Compute"
+    description: "CPU utilization, network throughput, disk IOPS, and instance/system status checks."
+    kpis:
+      - { title: "CPU Utilization", unit: "percent", expr: 'AWS/EC2:CPUUtilization{InstanceId="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Status Check Failed", unit: "short", expr: 'AWS/EC2:StatusCheckFailed{InstanceId="{{service}}"}', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "Network In", unit: "Bps", expr: 'AWS/EC2:NetworkIn{InstanceId="{{service}}"}' }
+      - { title: "EBS Burst Balance", unit: "percent", expr: 'AWS/EBS:BurstBalance{VolumeId="{{service}}"}', thresholds: [{ color: red, value: null }, { color: orange, value: 30 }, { color: green, value: 60 }] }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: 'AWS/EC2:CPUUtilization{InstanceId="{{service}}"}' }
+      - { title: "Network In / Out (Bytes)", unit: "Bps", expr: 'AWS/EC2:NetworkIn{InstanceId="{{service}}"}' }
+      - { title: "Disk Read / Write Ops", unit: "iops", expr: 'AWS/EC2:DiskReadOps{InstanceId="{{service}}"}' }
+      - { title: "Status Check Failures", unit: "short", expr: 'AWS/EC2:StatusCheckFailed{InstanceId="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} EC2 High CPU", panel_id: 5, threshold: 85, for: "5m", severity: "warning", summary: "EC2 {{service}} CPUUtilization exceeded 85%." }
+      - { name: "{{service}} EC2 Status Check Failed", panel_id: 8, threshold: 0, for: "2m", severity: "critical", summary: "EC2 {{service}} failed instance or system status check." }
+
+  - id: aws-rds
+    name: "AWS RDS / Aurora — Relational Databases"
+    category: "Databases"
+    description: "CPU, active connections, free storage space, read/write latency, and replica lag."
+    kpis:
+      - { title: "CPU Utilization", unit: "percent", expr: 'AWS/RDS:CPUUtilization{DBInstanceIdentifier="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Database Connections", unit: "short", expr: 'AWS/RDS:DatabaseConnections{DBInstanceIdentifier="{{service}}"}' }
+      - { title: "Free Storage Space", unit: "bytes", expr: 'AWS/RDS:FreeStorageSpace{DBInstanceIdentifier="{{service}}"}' }
+      - { title: "Replica Lag", unit: "s", expr: 'AWS/RDS:ReplicaLag{DBInstanceIdentifier="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 10 }, { color: red, value: 30 }] }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: 'AWS/RDS:CPUUtilization{DBInstanceIdentifier="{{service}}"}' }
+      - { title: "Active Database Connections", unit: "short", expr: 'AWS/RDS:DatabaseConnections{DBInstanceIdentifier="{{service}}"}' }
+      - { title: "Read / Write Latency (s)", unit: "s", expr: 'AWS/RDS:WriteLatency{DBInstanceIdentifier="{{service}}"}' }
+      - { title: "Free Storage Space (Bytes)", unit: "bytes", expr: 'AWS/RDS:FreeStorageSpace{DBInstanceIdentifier="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} RDS High CPU", panel_id: 5, threshold: 85, for: "5m", severity: "warning", summary: "RDS {{service}} CPU exceeded 85%." }
+      - { name: "{{service}} RDS High Write Latency", panel_id: 7, threshold: 0.1, for: "5m", severity: "critical", summary: "RDS {{service}} write latency exceeded 100ms." }
+
+  - id: aws-eks
+    name: "AWS EKS — Managed Kubernetes"
+    category: "Containers"
+    description: "Node CPU/memory utilization, failed pods, API server latency, and CoreDNS health."
+    kpis:
+      - { title: "Cluster Node CPU", unit: "percent", expr: 'ContainerInsights:node_cpu_utilization{ClusterName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Cluster Node Memory", unit: "percent", expr: 'ContainerInsights:node_memory_utilization{ClusterName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Failed Pods", unit: "short", expr: 'ContainerInsights:cluster_failed_node_count{ClusterName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "Running Pods", unit: "short", expr: 'ContainerInsights:cluster_number_of_running_pods{ClusterName="{{service}}"}' }
+    charts:
+      - { title: "Node CPU Utilization (%)", unit: "percent", expr: 'ContainerInsights:node_cpu_utilization{ClusterName="{{service}}"}' }
+      - { title: "Node Memory Utilization (%)", unit: "percent", expr: 'ContainerInsights:node_memory_utilization{ClusterName="{{service}}"}' }
+      - { title: "Pod Container Restarts", unit: "short", expr: 'ContainerInsights:pod_number_of_container_restarts{ClusterName="{{service}}"}' }
+      - { title: "Node Network Throughput", unit: "Bps", expr: 'ContainerInsights:node_network_total_bytes{ClusterName="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} EKS Node Memory Saturation", panel_id: 6, threshold: 88, for: "5m", severity: "critical", summary: "EKS {{service}} node memory exceeded 88%." }
+
+  - id: aws-lambda
+    name: "AWS Lambda — Serverless Functions"
+    category: "Serverless"
+    description: "Invocations, error rate, P95 duration, throttles, and concurrent executions."
+    kpis:
+      - { title: "Invocations", unit: "short", expr: 'AWS/Lambda:Invocations{FunctionName="{{service}}"}' }
+      - { title: "Errors", unit: "short", expr: 'AWS/Lambda:Errors{FunctionName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 1 }, { color: red, value: 5 }] }
+      - { title: "Duration P95", unit: "ms", expr: 'AWS/Lambda:Duration{FunctionName="{{service}}",stat="p95"}' }
+      - { title: "Throttles", unit: "short", expr: 'AWS/Lambda:Throttles{FunctionName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+    charts:
+      - { title: "Invocations per Minute", unit: "short", expr: 'AWS/Lambda:Invocations{FunctionName="{{service}}"}' }
+      - { title: "Errors & Throttles", unit: "short", expr: 'AWS/Lambda:Errors{FunctionName="{{service}}"}' }
+      - { title: "Duration P95 (ms)", unit: "ms", expr: 'AWS/Lambda:Duration{FunctionName="{{service}}",stat="p95"}' }
+      - { title: "Concurrent Executions", unit: "short", expr: 'AWS/Lambda:ConcurrentExecutions{FunctionName="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} Lambda Error Spike", panel_id: 6, threshold: 5, for: "5m", severity: "critical", summary: "Lambda {{service}} reported more than 5 errors." }
+
+  - id: aws-alb
+    name: "AWS ALB — Application Load Balancer"
+    category: "Networking"
+    description: "Request count, ELB/Target 5xx errors, P95 target response time, and healthy hosts."
+    kpis:
+      - { title: "Requests / min", unit: "reqps", expr: 'AWS/ApplicationELB:RequestCount{LoadBalancer="{{service}}"}' }
+      - { title: "Target 5xx Errors", unit: "short", expr: 'AWS/ApplicationELB:HTTPCode_Target_5XX_Count{LoadBalancer="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 20 }] }
+      - { title: "Target Response P95", unit: "s", expr: 'AWS/ApplicationELB:TargetResponseTime{LoadBalancer="{{service}}",stat="p95"}', thresholds: [{ color: green, value: null }, { color: orange, value: 0.5 }, { color: red, value: 1.0 }] }
+      - { title: "Unhealthy Hosts", unit: "short", expr: 'AWS/ApplicationELB:UnHealthyHostCount{LoadBalancer="{{service}}"}', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+    charts:
+      - { title: "Request Count", unit: "reqps", expr: 'AWS/ApplicationELB:RequestCount{LoadBalancer="{{service}}"}' }
+      - { title: "HTTP 5xx (Target & ELB)", unit: "short", expr: 'AWS/ApplicationELB:HTTPCode_Target_5XX_Count{LoadBalancer="{{service}}"}' }
+      - { title: "Target Response Time P95 (s)", unit: "s", expr: 'AWS/ApplicationELB:TargetResponseTime{LoadBalancer="{{service}}",stat="p95"}' }
+      - { title: "Active Connections", unit: "short", expr: 'AWS/ApplicationELB:ActiveConnectionCount{LoadBalancer="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} ALB Target 5xx Spike", panel_id: 6, threshold: 20, for: "5m", severity: "critical", summary: "ALB {{service}} target 5xx errors exceeded 20." }
+
+  - id: aws-sqs
+    name: "AWS SQS — Message Queues & DLQ"
+    category: "Messaging"
+    description: "Visible queue depth, oldest message age, send/delete throughput, and DLQ growth."
+    kpis:
+      - { title: "Messages Visible", unit: "short", expr: 'AWS/SQS:ApproximateNumberOfMessagesVisible{QueueName="{{service}}"}' }
+      - { title: "Oldest Message Age", unit: "s", expr: 'AWS/SQS:ApproximateAgeOfOldestMessage{QueueName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 300 }, { color: red, value: 900 }] }
+      - { title: "Messages Sent", unit: "short", expr: 'AWS/SQS:NumberOfMessagesSent{QueueName="{{service}}"}' }
+      - { title: "Messages Deleted", unit: "short", expr: 'AWS/SQS:NumberOfMessagesDeleted{QueueName="{{service}}"}' }
+    charts:
+      - { title: "Queue Depth (Visible Messages)", unit: "short", expr: 'AWS/SQS:ApproximateNumberOfMessagesVisible{QueueName="{{service}}"}' }
+      - { title: "Age of Oldest Message (s)", unit: "s", expr: 'AWS/SQS:ApproximateAgeOfOldestMessage{QueueName="{{service}}"}' }
+      - { title: "Throughput (Sent vs Deleted)", unit: "short", expr: 'AWS/SQS:NumberOfMessagesSent{QueueName="{{service}}"}' }
+      - { title: "Messages In-Flight (Not Visible)", unit: "short", expr: 'AWS/SQS:ApproximateNumberOfMessagesNotVisible{QueueName="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} SQS Oldest Message Lag", panel_id: 6, threshold: 600, for: "5m", severity: "warning", summary: "SQS {{service}} oldest message exceeded 10 minutes." }
+
+  - id: aws-dynamodb
+    name: "AWS DynamoDB — NoSQL Tables"
+    category: "Databases"
+    description: "Consumed RCU/WCU, throttled requests, request latency, and system errors."
+    kpis:
+      - { title: "Consumed Read Units", unit: "short", expr: 'AWS/DynamoDB:ConsumedReadCapacityUnits{TableName="{{service}}"}' }
+      - { title: "Consumed Write Units", unit: "short", expr: 'AWS/DynamoDB:ConsumedWriteCapacityUnits{TableName="{{service}}"}' }
+      - { title: "Throttled Requests", unit: "short", expr: 'AWS/DynamoDB:ThrottledRequests{TableName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 1 }, { color: red, value: 10 }] }
+      - { title: "Request Latency", unit: "ms", expr: 'AWS/DynamoDB:SuccessfulRequestLatency{TableName="{{service}}"}' }
+    charts:
+      - { title: "Consumed Read Capacity Units", unit: "short", expr: 'AWS/DynamoDB:ConsumedReadCapacityUnits{TableName="{{service}}"}' }
+      - { title: "Consumed Write Capacity Units", unit: "short", expr: 'AWS/DynamoDB:ConsumedWriteCapacityUnits{TableName="{{service}}"}' }
+      - { title: "Throttled Requests", unit: "short", expr: 'AWS/DynamoDB:ThrottledRequests{TableName="{{service}}"}' }
+      - { title: "Successful Request Latency (ms)", unit: "ms", expr: 'AWS/DynamoDB:SuccessfulRequestLatency{TableName="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} DynamoDB Throttling", panel_id: 7, threshold: 5, for: "5m", severity: "critical", summary: "DynamoDB {{service}} experiencing throttled requests." }
+
+  - id: aws-elasticache
+    name: "AWS ElastiCache — Redis / Valkey"
+    category: "Caching"
+    description: "Engine CPU, memory usage percentage, cache hit rate, evictions, and connections."
+    kpis:
+      - { title: "Engine CPU", unit: "percent", expr: 'AWS/ElastiCache:EngineCPUUtilization{CacheClusterId="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 70 }, { color: red, value: 85 }] }
+      - { title: "Memory Usage", unit: "percent", expr: 'AWS/ElastiCache:DatabaseMemoryUsagePercentage{CacheClusterId="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Cache Hit Rate", unit: "percent", expr: 'AWS/ElastiCache:CacheHitRate{CacheClusterId="{{service}}"}', thresholds: [{ color: red, value: null }, { color: orange, value: 80 }, { color: green, value: 92 }] }
+      - { title: "Evictions", unit: "short", expr: 'AWS/ElastiCache:Evictions{CacheClusterId="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 10 }, { color: red, value: 100 }] }
+    charts:
+      - { title: "Engine CPU Utilization (%)", unit: "percent", expr: 'AWS/ElastiCache:EngineCPUUtilization{CacheClusterId="{{service}}"}' }
+      - { title: "Database Memory Usage (%)", unit: "percent", expr: 'AWS/ElastiCache:DatabaseMemoryUsagePercentage{CacheClusterId="{{service}}"}' }
+      - { title: "Cache Hit Rate (%)", unit: "percent", expr: 'AWS/ElastiCache:CacheHitRate{CacheClusterId="{{service}}"}' }
+      - { title: "Evictions & Connections", unit: "short", expr: 'AWS/ElastiCache:Evictions{CacheClusterId="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} ElastiCache Memory High", panel_id: 6, threshold: 85, for: "5m", severity: "critical", summary: "ElastiCache {{service}} memory usage exceeded 85%." }
+
+  - id: aws-s3
+    name: "AWS S3 — Object Storage"
+    category: "Storage"
+    description: "Request volume, 5xx/4xx error rates, first-byte latency, and bucket storage growth."
+    kpis:
+      - { title: "All Requests", unit: "reqps", expr: 'AWS/S3:AllRequests{BucketName="{{service}}"}' }
+      - { title: "5xx Errors", unit: "short", expr: 'AWS/S3:5xxErrors{BucketName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "First Byte Latency", unit: "ms", expr: 'AWS/S3:FirstByteLatency{BucketName="{{service}}"}' }
+      - { title: "Bucket Size", unit: "bytes", expr: 'AWS/S3:BucketSizeBytes{BucketName="{{service}}"}' }
+    charts:
+      - { title: "Total Requests", unit: "reqps", expr: 'AWS/S3:AllRequests{BucketName="{{service}}"}' }
+      - { title: "4xx & 5xx Errors", unit: "short", expr: 'AWS/S3:5xxErrors{BucketName="{{service}}"}' }
+      - { title: "First Byte Latency (ms)", unit: "ms", expr: 'AWS/S3:FirstByteLatency{BucketName="{{service}}"}' }
+      - { title: "Bucket Storage Growth (Bytes)", unit: "bytes", expr: 'AWS/S3:BucketSizeBytes{BucketName="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} S3 5xx Errors", panel_id: 6, threshold: 5, for: "5m", severity: "critical", summary: "S3 bucket {{service}} returned 5xx errors." }
+
+  - id: aws-ecs
+    name: "AWS ECS — Fargate & Container Services"
+    category: "Containers"
+    description: "Service CPU/memory saturation, running vs desired tasks, and network I/O."
+    kpis:
+      - { title: "CPU Utilization", unit: "percent", expr: 'AWS/ECS:CPUUtilization{ServiceName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 88 }] }
+      - { title: "Memory Utilization", unit: "percent", expr: 'AWS/ECS:MemoryUtilization{ServiceName="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Running Tasks", unit: "short", expr: 'ECS/ContainerInsights:RunningTaskCount{ServiceName="{{service}}"}' }
+      - { title: "Desired Tasks", unit: "short", expr: 'ECS/ContainerInsights:DesiredTaskCount{ServiceName="{{service}}"}' }
+    charts:
+      - { title: "Service CPU Utilization (%)", unit: "percent", expr: 'AWS/ECS:CPUUtilization{ServiceName="{{service}}"}' }
+      - { title: "Service Memory Utilization (%)", unit: "percent", expr: 'AWS/ECS:MemoryUtilization{ServiceName="{{service}}"}' }
+      - { title: "Running vs Desired Task Count", unit: "short", expr: 'ECS/ContainerInsights:RunningTaskCount{ServiceName="{{service}}"}' }
+      - { title: "Network Rx / Tx Bytes", unit: "Bps", expr: 'ECS/ContainerInsights:NetworkRxBytes{ServiceName="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} ECS High Memory", panel_id: 6, threshold: 88, for: "5m", severity: "critical", summary: "ECS service {{service}} memory utilization exceeded 88%." }

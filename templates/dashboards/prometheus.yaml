@@ -1,0 +1,174 @@
+# Prometheus / Kubernetes / Open Source Stack Dashboard Templates (10 most widely used services)
+provider: prometheus
+datasource_type: prometheus
+default_datasource: prometheus-prod
+templates:
+  - id: k8s-workload
+    name: "HTTP Microservice / API — Golden Signals (RED)"
+    category: "Applications"
+    description: "Availability SLO, throughput (RPS), 5xx error rate, P95 latency, and container saturation."
+    kpis:
+      - { title: "Availability (SLO)", unit: "percent", expr: '100 - (100 * sum(rate(http_requests_total{service="{{service}}",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{service="{{service}}"}[5m])), 1))', thresholds: [{ color: red, value: null }, { color: orange, value: 99.0 }, { color: green, value: 99.9 }] }
+      - { title: "Current Throughput", unit: "reqps", expr: 'sum(rate(http_requests_total{service="{{service}}"}[5m]))' }
+      - { title: "5xx Error Rate", unit: "percent", expr: '100 * sum(rate(http_requests_total{service="{{service}}",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{service="{{service}}"}[5m])), 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 1.0 }, { color: red, value: 5.0 }] }
+      - { title: "Latency P95", unit: "s", expr: 'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service="{{service}}"}[5m])) by (le))', thresholds: [{ color: green, value: null }, { color: orange, value: 0.5 }, { color: red, value: 0.8 }] }
+    charts:
+      - { title: "Request Rate (RPS)", unit: "reqps", expr: 'sum(rate(http_requests_total{service="{{service}}"}[5m]))' }
+      - { title: "Error Rate (%)", unit: "percent", expr: '100 * sum(rate(http_requests_total{service="{{service}}",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{service="{{service}}"}[5m])), 1)' }
+      - { title: "Latency P95 (s)", unit: "s", expr: 'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service="{{service}}"}[5m])) by (le))' }
+      - { title: "CPU & Memory Saturation (%)", unit: "percent", expr: '100 * sum(container_memory_working_set_bytes{app="{{service}}"}) / clamp_min(sum(kube_pod_container_resource_limits{app="{{service}}",resource="memory"}), 1)' }
+    default_alerts:
+      - { name: "{{service}} High 5xx Error Rate", panel_id: 6, threshold: 5.0, for: "5m", severity: "critical", summary: "5xx error rate exceeded 5% on {{service}}." }
+
+  - id: k8s-cluster
+    name: "Kubernetes — Cluster & Namespace Health"
+    category: "Containers"
+    description: "Container memory vs limits, CPU throttling, pod CrashLoop restarts, and PVC usage."
+    kpis:
+      - { title: "Memory vs Limits", unit: "percent", expr: '100 * sum(container_memory_working_set_bytes{namespace="{{service}}"}) / clamp_min(sum(kube_pod_container_resource_limits{namespace="{{service}}",resource="memory"}), 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 88 }] }
+      - { title: "CPU Throttling", unit: "percent", expr: '100 * sum(rate(container_cpu_cfs_throttled_periods_total{namespace="{{service}}"}[5m])) / clamp_min(sum(rate(container_cpu_cfs_periods_total{namespace="{{service}}"}[5m])), 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 15 }, { color: red, value: 25 }] }
+      - { title: "Pod Restarts (15m)", unit: "short", expr: 'sum(increase(kube_pod_container_status_restarts_total{namespace="{{service}}"}[15m]))', thresholds: [{ color: green, value: null }, { color: orange, value: 2 }, { color: red, value: 5 }] }
+      - { title: "Running Pods", unit: "short", expr: 'count(kube_pod_status_phase{namespace="{{service}}",phase="Running"})' }
+    charts:
+      - { title: "Container Memory vs Limits (%)", unit: "percent", expr: '100 * sum(container_memory_working_set_bytes{namespace="{{service}}"}) / clamp_min(sum(kube_pod_container_resource_limits{namespace="{{service}}",resource="memory"}), 1)' }
+      - { title: "CPU CFS Throttling (%)", unit: "percent", expr: '100 * sum(rate(container_cpu_cfs_throttled_periods_total{namespace="{{service}}"}[5m])) / clamp_min(sum(rate(container_cpu_cfs_periods_total{namespace="{{service}}"}[5m])), 1)' }
+      - { title: "Pod Restarts", unit: "short", expr: 'sum(increase(kube_pod_container_status_restarts_total{namespace="{{service}}"}[15m]))' }
+      - { title: "PVC Storage Utilization (%)", unit: "percent", expr: '100 * sum(kubelet_volume_stats_used_bytes{namespace="{{service}}"}) / clamp_min(sum(kubelet_volume_stats_capacity_bytes{namespace="{{service}}"}), 1)' }
+    default_alerts:
+      - { name: "{{service}} K8s Pod CrashLoop", panel_id: 7, threshold: 3, for: "5m", severity: "critical", summary: "Namespace {{service}} pods restarted > 3 times in 15m." }
+
+  - id: linux-node
+    name: "Linux Host — Node Exporter (USE Method)"
+    category: "Infrastructure"
+    description: "CPU saturation, memory pressure, root disk usage, load average, and network errors."
+    kpis:
+      - { title: "CPU Utilization", unit: "percent", expr: '100 - (avg by(instance)(rate(node_cpu_seconds_total{instance="{{service}}",mode="idle"}[5m])) * 100)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Memory Used", unit: "percent", expr: '(1 - (node_memory_MemAvailable_bytes{instance="{{service}}"} / node_memory_MemTotal_bytes{instance="{{service}}"})) * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Disk Used", unit: "percent", expr: '(1 - (node_filesystem_avail_bytes{instance="{{service}}",mountpoint="/"} / node_filesystem_size_bytes{instance="{{service}}",mountpoint="/"})) * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Load Average 5m", unit: "short", expr: 'node_load5{instance="{{service}}"}' }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: '100 - (avg by(instance)(rate(node_cpu_seconds_total{instance="{{service}}",mode="idle"}[5m])) * 100)' }
+      - { title: "Memory Usage (%)", unit: "percent", expr: '(1 - (node_memory_MemAvailable_bytes{instance="{{service}}"} / node_memory_MemTotal_bytes{instance="{{service}}"})) * 100' }
+      - { title: "Filesystem Usage (%)", unit: "percent", expr: '(1 - (node_filesystem_avail_bytes{instance="{{service}}",mountpoint="/"} / node_filesystem_size_bytes{instance="{{service}}",mountpoint="/"})) * 100' }
+      - { title: "Network Rx/Tx & Errors", unit: "Bps", expr: 'rate(node_network_receive_bytes_total{instance="{{service}}"}[5m])' }
+    default_alerts:
+      - { name: "{{service}} Node Disk Low", panel_id: 7, threshold: 85, for: "10m", severity: "critical", summary: "Host {{service}} root filesystem exceeded 85%." }
+
+  - id: postgresql
+    name: "PostgreSQL — Database Performance"
+    category: "Databases"
+    description: "Connection pool saturation, cache hit ratio, replication lag, transactions/s, and deadlocks."
+    kpis:
+      - { title: "Connections %", unit: "percent", expr: '100 * sum(pg_stat_activity_count{instance="{{service}}"}) / clamp_min(max(pg_settings_max_connections{instance="{{service}}"}), 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 70 }, { color: red, value: 85 }] }
+      - { title: "Cache Hit Ratio", unit: "percent", expr: '100 * sum(pg_stat_database_blks_hit{instance="{{service}}"}) / clamp_min(sum(pg_stat_database_blks_hit{instance="{{service}}"} + pg_stat_database_blks_read{instance="{{service}}"}), 1)', thresholds: [{ color: red, value: null }, { color: orange, value: 90 }, { color: green, value: 98 }] }
+      - { title: "Replication Lag", unit: "s", expr: 'max(pg_replication_lag{instance="{{service}}"})', thresholds: [{ color: green, value: null }, { color: orange, value: 10 }, { color: red, value: 30 }] }
+      - { title: "Deadlocks (10m)", unit: "short", expr: 'sum(increase(pg_stat_database_deadlocks{instance="{{service}}"}[10m]))', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+    charts:
+      - { title: "Connection Pool Usage (%)", unit: "percent", expr: '100 * sum(pg_stat_activity_count{instance="{{service}}"}) / clamp_min(max(pg_settings_max_connections{instance="{{service}}"}), 1)' }
+      - { title: "Transactions / sec (Commits + Rollbacks)", unit: "ops", expr: 'sum(rate(pg_stat_database_xact_commit{instance="{{service}}"}[5m]))' }
+      - { title: "Replication Lag (s)", unit: "s", expr: 'max(pg_replication_lag{instance="{{service}}"})' }
+      - { title: "Deadlocks & Conflicts", unit: "short", expr: 'sum(increase(pg_stat_database_deadlocks{instance="{{service}}"}[10m]))' }
+    default_alerts:
+      - { name: "{{service}} PostgreSQL Connection Pool High", panel_id: 5, threshold: 80, for: "5m", severity: "critical", summary: "PostgreSQL {{service}} connections exceeded 80% of max_connections." }
+
+  - id: mysql
+    name: "MySQL / MariaDB — Database Performance"
+    category: "Databases"
+    description: "Connections %, queries/s, InnoDB buffer pool hit ratio, slow queries, and replication lag."
+    kpis:
+      - { title: "Connections %", unit: "percent", expr: '100 * mysql_global_status_threads_connected{instance="{{service}}"} / clamp_min(mysql_global_variables_max_connections{instance="{{service}}"}, 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Queries / s", unit: "ops", expr: 'rate(mysql_global_status_queries{instance="{{service}}"}[5m])' }
+      - { title: "Slow Queries (5m)", unit: "short", expr: 'increase(mysql_global_status_slow_queries{instance="{{service}}"}[5m])', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 20 }] }
+      - { title: "Replica Lag", unit: "s", expr: 'mysql_slave_status_seconds_behind_master{instance="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 10 }, { color: red, value: 30 }] }
+    charts:
+      - { title: "Active Connections (%)", unit: "percent", expr: '100 * mysql_global_status_threads_connected{instance="{{service}}"} / clamp_min(mysql_global_variables_max_connections{instance="{{service}}"}, 1)' }
+      - { title: "Queries per Second", unit: "ops", expr: 'rate(mysql_global_status_queries{instance="{{service}}"}[5m])' }
+      - { title: "Slow Queries", unit: "short", expr: 'increase(mysql_global_status_slow_queries{instance="{{service}}"}[5m])' }
+      - { title: "Replication Lag (s)", unit: "s", expr: 'mysql_slave_status_seconds_behind_master{instance="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} MySQL Connections High", panel_id: 5, threshold: 85, for: "5m", severity: "critical", summary: "MySQL {{service}} connections exceeded 85%." }
+
+  - id: redis
+    name: "Redis / Valkey — In-Memory Cache"
+    category: "Caching"
+    description: "Memory utilization, hit rate %, commands/sec, evicted keys, and connected clients."
+    kpis:
+      - { title: "Memory Used %", unit: "percent", expr: '100 * redis_memory_used_bytes{instance="{{service}}"} / clamp_min(redis_memory_max_bytes{instance="{{service}}"}, 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Hit Rate %", unit: "percent", expr: '100 * rate(redis_keyspace_hits_total{instance="{{service}}"}[5m]) / clamp_min(rate(redis_keyspace_hits_total{instance="{{service}}"}[5m]) + rate(redis_keyspace_misses_total{instance="{{service}}"}[5m]), 1)', thresholds: [{ color: red, value: null }, { color: orange, value: 80 }, { color: green, value: 92 }] }
+      - { title: "Ops / sec", unit: "ops", expr: 'rate(redis_commands_processed_total{instance="{{service}}"}[5m])' }
+      - { title: "Connected Clients", unit: "short", expr: 'redis_connected_clients{instance="{{service}}"}' }
+    charts:
+      - { title: "Memory Usage (%)", unit: "percent", expr: '100 * redis_memory_used_bytes{instance="{{service}}"} / clamp_min(redis_memory_max_bytes{instance="{{service}}"}, 1)' }
+      - { title: "Cache Hit Ratio (%)", unit: "percent", expr: '100 * rate(redis_keyspace_hits_total{instance="{{service}}"}[5m]) / clamp_min(rate(redis_keyspace_hits_total{instance="{{service}}"}[5m]) + rate(redis_keyspace_misses_total{instance="{{service}}"}[5m]), 1)' }
+      - { title: "Commands Processed / sec", unit: "ops", expr: 'rate(redis_commands_processed_total{instance="{{service}}"}[5m])' }
+      - { title: "Evicted Keys", unit: "short", expr: 'rate(redis_evicted_keys_total{instance="{{service}}"}[5m])' }
+    default_alerts:
+      - { name: "{{service}} Redis Memory Saturation", panel_id: 5, threshold: 88, for: "5m", severity: "critical", summary: "Redis {{service}} memory usage exceeded 88%." }
+
+  - id: kafka
+    name: "Apache Kafka — Event Streaming"
+    category: "Messaging"
+    description: "Consumer group lag, under-replicated partitions, offline partitions, and broker throughput."
+    kpis:
+      - { title: "Consumer Group Lag", unit: "short", expr: 'sum(kafka_consumergroup_lag{cluster="{{service}}"})', thresholds: [{ color: green, value: null }, { color: orange, value: 10000 }, { color: red, value: 100000 }] }
+      - { title: "Under-Replicated Partitions", unit: "short", expr: 'sum(kafka_server_replicamanager_underreplicatedpartitions{cluster="{{service}}"})', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "Offline Partitions", unit: "short", expr: 'sum(kafka_controller_kafkacontroller_offlinepartitionscount{cluster="{{service}}"})', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "Messages In / s", unit: "ops", expr: 'sum(rate(kafka_server_brokertopicmetrics_messagesin_total{cluster="{{service}}"}[5m]))' }
+    charts:
+      - { title: "Consumer Group Lag", unit: "short", expr: 'sum(kafka_consumergroup_lag{cluster="{{service}}"})' }
+      - { title: "Under-Replicated & Offline Partitions", unit: "short", expr: 'sum(kafka_server_replicamanager_underreplicatedpartitions{cluster="{{service}}"})' }
+      - { title: "Messages In / sec", unit: "ops", expr: 'sum(rate(kafka_server_brokertopicmetrics_messagesin_total{cluster="{{service}}"}[5m]))' }
+      - { title: "Bytes In / Out per sec", unit: "Bps", expr: 'sum(rate(kafka_server_brokertopicmetrics_bytesin_total{cluster="{{service}}"}[5m]))' }
+    default_alerts:
+      - { name: "{{service}} Kafka Under-Replicated Partitions", panel_id: 6, threshold: 0, for: "5m", severity: "critical", summary: "Kafka {{service}} has under-replicated partitions." }
+
+  - id: nginx-ingress
+    name: "NGINX / Kubernetes Ingress Controller"
+    category: "Networking"
+    description: "Request rate, 5xx error rate %, upstream P95 latency, and active connections."
+    kpis:
+      - { title: "Requests / s", unit: "reqps", expr: 'sum(rate(nginx_ingress_controller_requests{ingress="{{service}}"}[5m]))' }
+      - { title: "5xx Error Rate", unit: "percent", expr: '100 * sum(rate(nginx_ingress_controller_requests{ingress="{{service}}",status=~"5.."}[5m])) / clamp_min(sum(rate(nginx_ingress_controller_requests{ingress="{{service}}"}[5m])), 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 1 }, { color: red, value: 5 }] }
+      - { title: "Upstream P95", unit: "s", expr: 'histogram_quantile(0.95, sum(rate(nginx_ingress_controller_response_duration_seconds_bucket{ingress="{{service}}"}[5m])) by (le))' }
+      - { title: "Active Connections", unit: "short", expr: 'sum(nginx_ingress_controller_nginx_process_connections{state="active"})' }
+    charts:
+      - { title: "Ingress Requests / s", unit: "reqps", expr: 'sum(rate(nginx_ingress_controller_requests{ingress="{{service}}"}[5m]))' }
+      - { title: "HTTP 5xx Rate (%)", unit: "percent", expr: '100 * sum(rate(nginx_ingress_controller_requests{ingress="{{service}}",status=~"5.."}[5m])) / clamp_min(sum(rate(nginx_ingress_controller_requests{ingress="{{service}}"}[5m])), 1)' }
+      - { title: "Upstream Response Latency P95 (s)", unit: "s", expr: 'histogram_quantile(0.95, sum(rate(nginx_ingress_controller_response_duration_seconds_bucket{ingress="{{service}}"}[5m])) by (le))' }
+      - { title: "Active Connections", unit: "short", expr: 'sum(nginx_ingress_controller_nginx_process_connections{state="active"})' }
+    default_alerts:
+      - { name: "{{service}} Ingress 5xx Spike", panel_id: 6, threshold: 5, for: "5m", severity: "critical", summary: "Ingress {{service}} 5xx error rate exceeded 5%." }
+
+  - id: rabbitmq
+    name: "RabbitMQ — Message Broker"
+    category: "Messaging"
+    description: "Ready & unacked queue depth, publish/deliver rates, and memory/disk alarms."
+    kpis:
+      - { title: "Messages Ready", unit: "short", expr: 'sum(rabbitmq_queue_messages_ready{cluster="{{service}}"})' }
+      - { title: "Messages Unacked", unit: "short", expr: 'sum(rabbitmq_queue_messages_unacked{cluster="{{service}}"})' }
+      - { title: "Publish Rate / s", unit: "ops", expr: 'sum(rate(rabbitmq_channel_messages_published_total{cluster="{{service}}"}[5m]))' }
+      - { title: "Memory Used %", unit: "percent", expr: '100 * max(rabbitmq_process_resident_memory_bytes{cluster="{{service}}"}) / clamp_min(max(rabbitmq_resident_memory_limit_bytes{cluster="{{service}}"}), 1)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+    charts:
+      - { title: "Queue Depth (Ready Messages)", unit: "short", expr: 'sum(rabbitmq_queue_messages_ready{cluster="{{service}}"})' }
+      - { title: "Unacknowledged Messages", unit: "short", expr: 'sum(rabbitmq_queue_messages_unacked{cluster="{{service}}"})' }
+      - { title: "Publish vs Deliver Rate", unit: "ops", expr: 'sum(rate(rabbitmq_channel_messages_published_total{cluster="{{service}}"}[5m]))' }
+      - { title: "Node Memory Usage (%)", unit: "percent", expr: '100 * max(rabbitmq_process_resident_memory_bytes{cluster="{{service}}"}) / clamp_min(max(rabbitmq_resident_memory_limit_bytes{cluster="{{service}}"}), 1)' }
+    default_alerts:
+      - { name: "{{service}} RabbitMQ Memory High", panel_id: 8, threshold: 85, for: "5m", severity: "critical", summary: "RabbitMQ {{service}} memory usage exceeded 85%." }
+
+  - id: blackbox-http
+    name: "Blackbox Exporter — Synthetic HTTP & TLS Probes"
+    category: "Synthetic"
+    description: "Endpoint availability %, HTTP probe duration, DNS lookup time, and TLS cert expiry."
+    kpis:
+      - { title: "Probe Availability", unit: "percent", expr: 'avg_over_time(probe_success{instance="{{service}}"}[1h]) * 100', thresholds: [{ color: red, value: null }, { color: orange, value: 99.0 }, { color: green, value: 99.9 }] }
+      - { title: "Probe Duration", unit: "s", expr: 'probe_duration_seconds{instance="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 1.0 }, { color: red, value: 2.0 }] }
+      - { title: "TLS Cert Expiry", unit: "d", expr: '(probe_ssl_earliest_cert_expiry{instance="{{service}}"} - time()) / 86400', thresholds: [{ color: red, value: null }, { color: orange, value: 14 }, { color: green, value: 30 }] }
+      - { title: "HTTP Status Code", unit: "short", expr: 'probe_http_status_code{instance="{{service}}"}' }
+    charts:
+      - { title: "Probe Success (Availability)", unit: "percent", expr: 'probe_success{instance="{{service}}"} * 100' }
+      - { title: "Total HTTP Probe Duration (s)", unit: "s", expr: 'probe_duration_seconds{instance="{{service}}"}' }
+      - { title: "TLS Handshake & DNS Duration (s)", unit: "s", expr: 'probe_http_duration_seconds{instance="{{service}}",phase="tls"}' }
+      - { title: "TLS Certificate Days Remaining", unit: "d", expr: '(probe_ssl_earliest_cert_expiry{instance="{{service}}"} - time()) / 86400' }
+    default_alerts:
+      - { name: "{{service}} Endpoint Down", panel_id: 5, threshold: 99, for: "2m", severity: "critical", summary: "Synthetic probe failed for {{service}}." }

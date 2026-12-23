@@ -1,0 +1,174 @@
+# Azure Monitor / KQL Dashboard Templates (10 most widely used production services)
+provider: azure
+datasource_type: grafana-azure-monitor-datasource
+default_datasource: azure-monitor-prod
+templates:
+  - id: azure-aks
+    name: "Azure AKS — Managed Kubernetes"
+    category: "Containers"
+    description: "Node CPU/memory percentage, pod restarts, OOMKills, and pending pods via Azure Monitor."
+    kpis:
+      - { title: "Node CPU", unit: "percent", expr: 'InsightsMetrics | where Cluster == "{{service}}" and Name == "cpuUsagePercentage" | summarize avg(Val)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Node Memory", unit: "percent", expr: 'InsightsMetrics | where Cluster == "{{service}}" and Name == "memoryWorkingSetPercentage" | summarize avg(Val)', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Pod Restarts (15m)", unit: "short", expr: 'KubePodInventory | where ClusterName == "{{service}}" | summarize sum(PodRestartCount)', thresholds: [{ color: green, value: null }, { color: orange, value: 3 }, { color: red, value: 10 }] }
+      - { title: "Ready Nodes", unit: "short", expr: 'KubeNodeInventory | where ClusterName == "{{service}}" and Status == "Ready" | summarize dcount(Computer)' }
+    charts:
+      - { title: "Node CPU Utilization (%)", unit: "percent", expr: 'InsightsMetrics | where Cluster == "{{service}}" and Name == "cpuUsagePercentage" | summarize avg(Val) by bin(TimeGenerated, 5m)' }
+      - { title: "Node Memory Working Set (%)", unit: "percent", expr: 'InsightsMetrics | where Cluster == "{{service}}" and Name == "memoryWorkingSetPercentage" | summarize avg(Val) by bin(TimeGenerated, 5m)' }
+      - { title: "Container Restarts", unit: "short", expr: 'KubePodInventory | where ClusterName == "{{service}}" | summarize sum(PodRestartCount) by bin(TimeGenerated, 5m)' }
+      - { title: "Pending / Failed Pods", unit: "short", expr: 'KubePodInventory | where ClusterName == "{{service}}" and PodStatus != "Running" | summarize count() by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} AKS Memory Saturation", panel_id: 6, threshold: 88, for: "5m", severity: "critical", summary: "AKS {{service}} node memory exceeded 88%." }
+
+  - id: azure-app-service
+    name: "Azure App Service — Web Apps & APIs"
+    category: "Compute"
+    description: "HTTP 5xx count, average response time, request throughput, CPU/memory, and HTTP queue."
+    kpis:
+      - { title: "Requests / min", unit: "reqps", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Requests" | summarize sum(Total)' }
+      - { title: "HTTP 5xx Errors", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Http5xx" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 15 }] }
+      - { title: "Avg Response Time", unit: "s", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "AverageResponseTime" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 0.5 }, { color: red, value: 1.0 }] }
+      - { title: "Memory Usage", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "MemoryPercentage" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+    charts:
+      - { title: "Request Throughput", unit: "reqps", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Requests" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "HTTP 5xx Server Errors", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Http5xx" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Average Response Time (s)", unit: "s", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "AverageResponseTime" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "CPU & Memory Percentage", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "CpuPercentage" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} App Service HTTP 5xx", panel_id: 6, threshold: 10, for: "5m", severity: "critical", summary: "App Service {{service}} HTTP 5xx errors exceeded 10." }
+
+  - id: azure-postgresql
+    name: "Azure Database for PostgreSQL (Flexible)"
+    category: "Databases"
+    description: "CPU, memory, storage percentage, active connections, and replication lag."
+    kpis:
+      - { title: "CPU Percent", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "cpu_percent" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Memory Percent", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "memory_percent" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Storage Used", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "storage_percent" | summarize max(Maximum)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Active Connections", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "active_connections" | summarize max(Maximum)' }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "cpu_percent" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Active Connections", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "active_connections" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+      - { title: "Storage Utilization (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "storage_percent" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+      - { title: "Replication Lag (s)", unit: "s", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "physical_replication_delay_in_seconds" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Azure PostgreSQL High CPU", panel_id: 5, threshold: 85, for: "5m", severity: "warning", summary: "Azure PostgreSQL {{service}} CPU exceeded 85%." }
+
+  - id: azure-sql
+    name: "Azure SQL Database"
+    category: "Databases"
+    description: "DTU/vCore CPU consumption, storage percent, deadlocks, and failed connections."
+    kpis:
+      - { title: "DTU / CPU %", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "dtu_consumption_percent" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Storage %", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "storage_percent" | summarize max(Maximum)', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Deadlocks", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "deadlock" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "Failed Connections", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "connection_failed" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 20 }] }
+    charts:
+      - { title: "DTU / CPU Consumption (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "dtu_consumption_percent" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Data IO & Log IO (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "physical_data_read_percent" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Deadlocks", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "deadlock" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Failed Connections", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "connection_failed" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Azure SQL High DTU", panel_id: 5, threshold: 90, for: "5m", severity: "critical", summary: "Azure SQL {{service}} DTU utilization exceeded 90%." }
+
+  - id: azure-app-gateway
+    name: "Azure Application Gateway / WAF"
+    category: "Networking"
+    description: "Total requests, failed 5xx requests, backend latency, and unhealthy host count."
+    kpis:
+      - { title: "Total Requests", unit: "reqps", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "TotalRequests" | summarize sum(Total)' }
+      - { title: "Failed Requests", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "FailedRequests" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 20 }] }
+      - { title: "Backend Latency", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "BackendLastByteResponseTime" | summarize avg(Average)' }
+      - { title: "Unhealthy Hosts", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "UnhealthyHostCount" | summarize max(Maximum)', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+    charts:
+      - { title: "Total Requests", unit: "reqps", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "TotalRequests" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Failed Requests (5xx)", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "FailedRequests" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Backend Response Latency (ms)", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "BackendLastByteResponseTime" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Unhealthy Backend Hosts", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "UnhealthyHostCount" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} AppGW Unhealthy Hosts", panel_id: 8, threshold: 0, for: "3m", severity: "critical", summary: "App Gateway {{service}} has unhealthy backend hosts." }
+
+  - id: azure-service-bus
+    name: "Azure Service Bus — Queues & Topics"
+    category: "Messaging"
+    description: "Active messages, dead-letter queue depth, incoming/outgoing rate, and server errors."
+    kpis:
+      - { title: "Active Messages", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ActiveMessages" | summarize max(Maximum)' }
+      - { title: "Dead-Letter Messages", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "DeadletteredMessages" | summarize max(Maximum)', thresholds: [{ color: green, value: null }, { color: orange, value: 1 }, { color: red, value: 25 }] }
+      - { title: "Server Errors", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ServerErrors" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+      - { title: "Throttled Requests", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ThrottledRequests" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: red, value: 5 }] }
+    charts:
+      - { title: "Active Messages Backlog", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ActiveMessages" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+      - { title: "Dead-Letter Queue Depth", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "DeadletteredMessages" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+      - { title: "Incoming vs Outgoing Messages", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "IncomingMessages" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Server & Throttling Errors", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ServerErrors" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Service Bus DLQ Growth", panel_id: 6, threshold: 10, for: "5m", severity: "warning", summary: "Service Bus {{service}} dead-letter queue exceeded 10 messages." }
+
+  - id: azure-functions
+    name: "Azure Functions — Serverless"
+    category: "Serverless"
+    description: "Execution count, HTTP 5xx errors, average response time, and memory working set."
+    kpis:
+      - { title: "Executions", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "FunctionExecutionCount" | summarize sum(Total)' }
+      - { title: "HTTP 5xx", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Http5xx" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: red, value: 5 }] }
+      - { title: "Avg Response Time", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "AverageResponseTime" | summarize avg(Average)' }
+      - { title: "Memory Working Set", unit: "bytes", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "MemoryWorkingSet" | summarize avg(Average)' }
+    charts:
+      - { title: "Function Executions", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "FunctionExecutionCount" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "HTTP 5xx Errors", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Http5xx" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Response Time (ms)", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "AverageResponseTime" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Memory Working Set", unit: "bytes", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "MemoryWorkingSet" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Azure Functions 5xx", panel_id: 6, threshold: 5, for: "5m", severity: "critical", summary: "Azure Function {{service}} reported 5xx errors." }
+
+  - id: azure-cosmosdb
+    name: "Azure Cosmos DB — Globally Distributed NoSQL"
+    category: "Databases"
+    description: "Normalized RU consumption %, 429 throttling, server-side latency, and availability."
+    kpis:
+      - { title: "Normalized RU %", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "NormalizedRUConsumption" | summarize max(Maximum)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "HTTP 429 Throttles", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "TotalRequests" | summarize sum(Total)', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 25 }] }
+      - { title: "Server Latency", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ServerSideLatency" | summarize avg(Average)' }
+      - { title: "Availability", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ServiceAvailability" | summarize min(Minimum)', thresholds: [{ color: red, value: null }, { color: green, value: 99.9 }] }
+    charts:
+      - { title: "Normalized RU Consumption (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "NormalizedRUConsumption" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+      - { title: "Total Request Units (RU/s)", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "TotalRequestUnits" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Server-Side Latency (ms)", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ServerSideLatency" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Availability (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "ServiceAvailability" | summarize min(Minimum) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Cosmos DB High RU", panel_id: 5, threshold: 90, for: "5m", severity: "critical", summary: "Cosmos DB {{service}} normalized RU exceeded 90%." }
+
+  - id: azure-redis
+    name: "Azure Cache for Redis"
+    category: "Caching"
+    description: "Server load, used memory percentage, cache miss rate, and connected clients."
+    kpis:
+      - { title: "Server Load", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "serverLoad" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Used Memory %", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "usedmemorypercentage" | summarize avg(Average)', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Cache Miss Rate", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "cachemissrate" | summarize avg(Average)' }
+      - { title: "Connected Clients", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "connectedclients" | summarize max(Maximum)' }
+    charts:
+      - { title: "Server Load (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "serverLoad" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Used Memory Percentage (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "usedmemorypercentage" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Cache Miss Rate (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "cachemissrate" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Connected Clients", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "connectedclients" | summarize max(Maximum) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Azure Redis Memory High", panel_id: 6, threshold: 88, for: "5m", severity: "critical", summary: "Azure Redis {{service}} memory usage exceeded 88%." }
+
+  - id: azure-storage
+    name: "Azure Storage Accounts"
+    category: "Storage"
+    description: "Availability, transaction rate, E2E latency, and egress bandwidth."
+    kpis:
+      - { title: "Availability", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Availability" | summarize min(Minimum)', thresholds: [{ color: red, value: null }, { color: green, value: 99.9 }] }
+      - { title: "Transactions", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Transactions" | summarize sum(Total)' }
+      - { title: "Success E2E Latency", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "SuccessE2ELatency" | summarize avg(Average)' }
+      - { title: "Egress", unit: "bytes", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Egress" | summarize sum(Total)' }
+    charts:
+      - { title: "Transactions", unit: "short", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Transactions" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+      - { title: "Availability (%)", unit: "percent", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Availability" | summarize min(Minimum) by bin(TimeGenerated, 5m)' }
+      - { title: "Success E2E Latency (ms)", unit: "ms", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "SuccessE2ELatency" | summarize avg(Average) by bin(TimeGenerated, 5m)' }
+      - { title: "Egress Bandwidth (Bytes)", unit: "bytes", expr: 'AzureMetrics | where Resource == "{{service}}" and MetricName == "Egress" | summarize sum(Total) by bin(TimeGenerated, 5m)' }
+    default_alerts:
+      - { name: "{{service}} Storage Availability Drop", panel_id: 6, threshold: 99.5, for: "5m", severity: "critical", summary: "Azure Storage {{service}} availability dropped." }

@@ -65,8 +65,13 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Service Manifest (YAML &rarr; Grafana schemaVersion 42)</h2>
-              <p class="card-subtitle">Generates native Grafana dashboard JSON, deterministic alert rules with <code>__dashboardUid__</code>, and Terraform.</p>
+              <p class="card-subtitle">Generates native Grafana dashboard JSON (4 KPI stats + 4 timeseries), deterministic alert rules, and Terraform.</p>
             </div>
+          </div>
+          <div style="margin-bottom:10px;">
+            <label class="muted" for="templateSelect"><strong>Dashboard Template (41 industry-standard templates across AWS, Azure, GCP, Prometheus/K8s &amp; Zabbix):</strong></label>
+            <select id="templateSelect" class="field" style="margin-top:6px;"></select>
+            <div id="templateDesc" class="muted" style="margin-top:4px;"></div>
           </div>
           <textarea id="serviceYaml" class="input code" spellcheck="false"></textarea>
           <div class="row-actions" style="margin-top:12px;">

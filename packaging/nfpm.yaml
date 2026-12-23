@@ -18,6 +18,8 @@ contents:
     dst: /opt/ephor/frontend
   - src: packs/
     dst: /opt/ephor/packs
+  - src: templates/
+    dst: /opt/ephor/templates
   - src: requirements.txt
     dst: /opt/ephor/requirements.txt
   - src: pyproject.toml

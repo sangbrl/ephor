@@ -51,6 +51,7 @@ from backend.core.security import (
     validate_zip_upload,
     verify_webhook_signature,
 )
+from backend.core.templates import get_dashboard_template, list_dashboard_templates
 from backend.core.validator import lint_service_spec
 from backend.demo.generator import generate_demo_grafana_state, seed_demo_database
 from backend.providers.registry import (
@@ -263,6 +264,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not isinstance(parsed, dict):
             raise HTTPException(status_code=400, detail="YAML manifest must be a mapping/object.")
         return parsed
+
+    @app.get("/api/templates")
+    def api_list_templates(
+        provider: str = "",
+        category: str = "",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        templates = list_dashboard_templates(provider=provider, category=category)
+        by_provider: dict[str, int] = {}
+        for t in templates:
+            by_provider[t["provider"]] = by_provider.get(t["provider"], 0) + 1
+        return {
+            "templates": templates,
+            "count": len(templates),
+            "by_provider": by_provider,
+        }
+
+    @app.get("/api/templates/{template_id}")
+    def api_get_template(
+        template_id: str,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        tpl = get_dashboard_template(template_id)
+        if not tpl:
+            raise HTTPException(status_code=404, detail=f"Template '{escape_html(template_id)}' not found.")
+        return {"template": tpl}
 
     @app.post("/api/services/lint")
     def api_services_lint(

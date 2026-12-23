@@ -1,0 +1,140 @@
+# GCP Cloud Monitoring Dashboard Templates (8 most widely used production services)
+provider: gcp
+datasource_type: stackdriver
+default_datasource: cloud-monitoring-prod
+templates:
+  - id: gcp-gke
+    name: "GCP GKE — Google Kubernetes Engine"
+    category: "Containers"
+    description: "Node CPU/memory allocatable utilization, container restarts, and unschedulable pods."
+    kpis:
+      - { title: "Node CPU Allocatable", unit: "percent", expr: 'kubernetes.io/node/cpu/allocatable_utilization{cluster_name="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Node Memory Allocatable", unit: "percent", expr: 'kubernetes.io/node/memory/allocatable_utilization{cluster_name="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Container Restarts", unit: "short", expr: 'kubernetes.io/container/restart_count{cluster_name="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 3 }, { color: red, value: 10 }] }
+      - { title: "Ephemeral Storage %", unit: "percent", expr: 'kubernetes.io/node/ephemeral_storage/used_bytes{cluster_name="{{service}}"}' }
+    charts:
+      - { title: "Node CPU Allocatable Utilization (%)", unit: "percent", expr: 'kubernetes.io/node/cpu/allocatable_utilization{cluster_name="{{service}}"} * 100' }
+      - { title: "Node Memory Allocatable Utilization (%)", unit: "percent", expr: 'kubernetes.io/node/memory/allocatable_utilization{cluster_name="{{service}}"} * 100' }
+      - { title: "Container Restart Rate", unit: "short", expr: 'kubernetes.io/container/restart_count{cluster_name="{{service}}"}' }
+      - { title: "Pod Network Rx/Tx Bytes", unit: "Bps", expr: 'kubernetes.io/pod/network/received_bytes_count{cluster_name="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} GKE High Memory", panel_id: 6, threshold: 88, for: "5m", severity: "critical", summary: "GKE {{service}} memory utilization exceeded 88%." }
+
+  - id: gcp-cloud-run
+    name: "GCP Cloud Run — Serverless Containers"
+    category: "Serverless"
+    description: "Request rate, 5xx error count, P95 request latency, container instances, and CPU/mem."
+    kpis:
+      - { title: "Requests / s", unit: "reqps", expr: 'run.googleapis.com/request_count{service_name="{{service}}"}' }
+      - { title: "5xx Errors", unit: "short", expr: 'run.googleapis.com/request_count{service_name="{{service}}",response_code_class="5xx"}', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 15 }] }
+      - { title: "Latency P95", unit: "ms", expr: 'run.googleapis.com/request_latencies{service_name="{{service}}",aligner="ALIGN_PERCENTILE_95"}', thresholds: [{ color: green, value: null }, { color: orange, value: 500 }, { color: red, value: 1000 }] }
+      - { title: "Active Instances", unit: "short", expr: 'run.googleapis.com/container/instance_count{service_name="{{service}}",state="active"}' }
+    charts:
+      - { title: "Request Rate (RPS)", unit: "reqps", expr: 'run.googleapis.com/request_count{service_name="{{service}}"}' }
+      - { title: "HTTP 5xx Responses", unit: "short", expr: 'run.googleapis.com/request_count{service_name="{{service}}",response_code_class="5xx"}' }
+      - { title: "Request Latency P95 (ms)", unit: "ms", expr: 'run.googleapis.com/request_latencies{service_name="{{service}}",aligner="ALIGN_PERCENTILE_95"}' }
+      - { title: "Container CPU & Memory Utilization", unit: "percent", expr: 'run.googleapis.com/container/cpu/utilizations{service_name="{{service}}"} * 100' }
+    default_alerts:
+      - { name: "{{service}} Cloud Run 5xx Spike", panel_id: 6, threshold: 15, for: "5m", severity: "critical", summary: "Cloud Run {{service}} exceeded 15 HTTP 5xx responses." }
+
+  - id: gcp-cloud-sql
+    name: "GCP Cloud SQL — PostgreSQL / MySQL"
+    category: "Databases"
+    description: "CPU, memory, disk utilization, active connections, and replication lag."
+    kpis:
+      - { title: "CPU Utilization", unit: "percent", expr: 'cloudsql.googleapis.com/database/cpu/utilization{database_id="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Memory Utilization", unit: "percent", expr: 'cloudsql.googleapis.com/database/memory/utilization{database_id="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Disk Utilization", unit: "percent", expr: 'cloudsql.googleapis.com/database/disk/utilization{database_id="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Active Connections", unit: "short", expr: 'cloudsql.googleapis.com/database/network/connections{database_id="{{service}}"}' }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: 'cloudsql.googleapis.com/database/cpu/utilization{database_id="{{service}}"} * 100' }
+      - { title: "Disk Utilization (%)", unit: "percent", expr: 'cloudsql.googleapis.com/database/disk/utilization{database_id="{{service}}"} * 100' }
+      - { title: "Active Database Connections", unit: "short", expr: 'cloudsql.googleapis.com/database/network/connections{database_id="{{service}}"}' }
+      - { title: "Replication Lag (s)", unit: "s", expr: 'cloudsql.googleapis.com/database/replication/replica_lag{database_id="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} Cloud SQL Disk Saturation", panel_id: 6, threshold: 85, for: "10m", severity: "critical", summary: "Cloud SQL {{service}} disk utilization exceeded 85%." }
+
+  - id: gcp-gce
+    name: "GCP Compute Engine — Virtual Machines"
+    category: "Compute"
+    description: "VM CPU utilization, disk IOPS, network throughput, and uptime."
+    kpis:
+      - { title: "CPU Utilization", unit: "percent", expr: 'compute.googleapis.com/instance/cpu/utilization{instance_name="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Disk Read Ops", unit: "iops", expr: 'compute.googleapis.com/instance/disk/read_ops_count{instance_name="{{service}}"}' }
+      - { title: "Network Received", unit: "Bps", expr: 'compute.googleapis.com/instance/network/received_bytes_count{instance_name="{{service}}"}' }
+      - { title: "Uptime", unit: "s", expr: 'compute.googleapis.com/instance/uptime{instance_name="{{service}}"}' }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: 'compute.googleapis.com/instance/cpu/utilization{instance_name="{{service}}"} * 100' }
+      - { title: "Disk Read / Write IOPS", unit: "iops", expr: 'compute.googleapis.com/instance/disk/write_ops_count{instance_name="{{service}}"}' }
+      - { title: "Network Throughput (Bytes/s)", unit: "Bps", expr: 'compute.googleapis.com/instance/network/received_bytes_count{instance_name="{{service}}"}' }
+      - { title: "Network Dropped Packets", unit: "short", expr: 'compute.googleapis.com/instance/network/received_packets_count{instance_name="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} GCE High CPU", panel_id: 5, threshold: 85, for: "5m", severity: "warning", summary: "GCE instance {{service}} CPU exceeded 85%." }
+
+  - id: gcp-pubsub
+    name: "GCP Cloud Pub/Sub — Event Streaming"
+    category: "Messaging"
+    description: "Undelivered message backlog, oldest unacked message age, and publish/pull rates."
+    kpis:
+      - { title: "Undelivered Messages", unit: "short", expr: 'pubsub.googleapis.com/subscription/num_undelivered_messages{subscription_id="{{service}}"}' }
+      - { title: "Oldest Unacked Age", unit: "s", expr: 'pubsub.googleapis.com/subscription/oldest_unacked_message_age{subscription_id="{{service}}"}', thresholds: [{ color: green, value: null }, { color: orange, value: 300 }, { color: red, value: 900 }] }
+      - { title: "Pull Requests / s", unit: "reqps", expr: 'pubsub.googleapis.com/subscription/pull_request_count{subscription_id="{{service}}"}' }
+      - { title: "Dead-Letter Messages", unit: "short", expr: 'pubsub.googleapis.com/subscription/dead_letter_message_count{subscription_id="{{service}}"}', thresholds: [{ color: green, value: null }, { color: red, value: 1 }] }
+    charts:
+      - { title: "Unacked Messages Backlog", unit: "short", expr: 'pubsub.googleapis.com/subscription/num_undelivered_messages{subscription_id="{{service}}"}' }
+      - { title: "Oldest Unacked Message Age (s)", unit: "s", expr: 'pubsub.googleapis.com/subscription/oldest_unacked_message_age{subscription_id="{{service}}"}' }
+      - { title: "Pull & Ack Message Rate", unit: "reqps", expr: 'pubsub.googleapis.com/subscription/pull_message_operation_count{subscription_id="{{service}}"}' }
+      - { title: "Dead-Letter Forwarded Messages", unit: "short", expr: 'pubsub.googleapis.com/subscription/dead_letter_message_count{subscription_id="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} Pub/Sub High Unacked Age", panel_id: 6, threshold: 600, for: "5m", severity: "warning", summary: "Pub/Sub {{service}} oldest unacked message exceeded 10m." }
+
+  - id: gcp-cloud-load-balancer
+    name: "GCP Cloud Load Balancing"
+    category: "Networking"
+    description: "Global request rate, 5xx error count, total P95 latency, and backend latency."
+    kpis:
+      - { title: "Requests / s", unit: "reqps", expr: 'loadbalancing.googleapis.com/https/request_count{backend_target_name="{{service}}"}' }
+      - { title: "5xx Responses", unit: "short", expr: 'loadbalancing.googleapis.com/https/request_count{backend_target_name="{{service}}",response_code_class="500"}', thresholds: [{ color: green, value: null }, { color: orange, value: 5 }, { color: red, value: 20 }] }
+      - { title: "Total Latency P95", unit: "ms", expr: 'loadbalancing.googleapis.com/https/total_latencies{backend_target_name="{{service}}",aligner="ALIGN_PERCENTILE_95"}' }
+      - { title: "Backend Latency P95", unit: "ms", expr: 'loadbalancing.googleapis.com/https/backend_latencies{backend_target_name="{{service}}",aligner="ALIGN_PERCENTILE_95"}' }
+    charts:
+      - { title: "Global Request Count", unit: "reqps", expr: 'loadbalancing.googleapis.com/https/request_count{backend_target_name="{{service}}"}' }
+      - { title: "HTTP 5xx Error Count", unit: "short", expr: 'loadbalancing.googleapis.com/https/request_count{backend_target_name="{{service}}",response_code_class="500"}' }
+      - { title: "Total & Backend Latency P95 (ms)", unit: "ms", expr: 'loadbalancing.googleapis.com/https/total_latencies{backend_target_name="{{service}}",aligner="ALIGN_PERCENTILE_95"}' }
+      - { title: "Ingress / Egress Bytes", unit: "Bps", expr: 'loadbalancing.googleapis.com/https/response_bytes_count{backend_target_name="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} Cloud LB 5xx Spike", panel_id: 6, threshold: 20, for: "5m", severity: "critical", summary: "Cloud Load Balancer {{service}} 5xx count exceeded 20." }
+
+  - id: gcp-bigquery
+    name: "GCP BigQuery — Data Warehouse"
+    category: "Analytics"
+    description: "Slots allocated, P95 query execution time, scanned bytes, and job concurrency."
+    kpis:
+      - { title: "Slots Allocated", unit: "short", expr: 'bigquery.googleapis.com/slots/allocated{project_id="{{service}}"}' }
+      - { title: "Query Time P95", unit: "ms", expr: 'bigquery.googleapis.com/query/execution_times{project_id="{{service}}",aligner="ALIGN_PERCENTILE_95"}' }
+      - { title: "Scanned Bytes", unit: "bytes", expr: 'bigquery.googleapis.com/query/statement_scanned_bytes{project_id="{{service}}"}' }
+      - { title: "Running Queries", unit: "short", expr: 'bigquery.googleapis.com/query/count{project_id="{{service}}"}' }
+    charts:
+      - { title: "Allocated Slots Over Time", unit: "short", expr: 'bigquery.googleapis.com/slots/allocated{project_id="{{service}}"}' }
+      - { title: "Query Execution Time P95 (ms)", unit: "ms", expr: 'bigquery.googleapis.com/query/execution_times{project_id="{{service}}",aligner="ALIGN_PERCENTILE_95"}' }
+      - { title: "Scanned Bytes (Cost Driver)", unit: "bytes", expr: 'bigquery.googleapis.com/query/statement_scanned_bytes{project_id="{{service}}"}' }
+      - { title: "Concurrent Queries", unit: "short", expr: 'bigquery.googleapis.com/query/count{project_id="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} BigQuery Slow Queries", panel_id: 6, threshold: 30000, for: "10m", severity: "warning", summary: "BigQuery {{service}} P95 query time exceeded 30s." }
+
+  - id: gcp-memorystore
+    name: "GCP Memorystore — Redis"
+    category: "Caching"
+    description: "CPU utilization, memory usage ratio, cache hit ratio, evicted keys, and clients."
+    kpis:
+      - { title: "Memory Usage %", unit: "percent", expr: 'redis.googleapis.com/stats/memory/usage_ratio{instance_id="{{service}}"} * 100', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Cache Hit Ratio", unit: "percent", expr: 'redis.googleapis.com/stats/cache_hit_ratio{instance_id="{{service}}"} * 100', thresholds: [{ color: red, value: null }, { color: orange, value: 80 }, { color: green, value: 92 }] }
+      - { title: "Evicted Keys", unit: "short", expr: 'redis.googleapis.com/stats/evicted_keys_count{instance_id="{{service}}"}' }
+      - { title: "Connected Clients", unit: "short", expr: 'redis.googleapis.com/clients/connected{instance_id="{{service}}"}' }
+    charts:
+      - { title: "Memory Usage Ratio (%)", unit: "percent", expr: 'redis.googleapis.com/stats/memory/usage_ratio{instance_id="{{service}}"} * 100' }
+      - { title: "Cache Hit Ratio (%)", unit: "percent", expr: 'redis.googleapis.com/stats/cache_hit_ratio{instance_id="{{service}}"} * 100' }
+      - { title: "Evicted Keys", unit: "short", expr: 'redis.googleapis.com/stats/evicted_keys_count{instance_id="{{service}}"}' }
+      - { title: "Connected Clients", unit: "short", expr: 'redis.googleapis.com/clients/connected{instance_id="{{service}}"}' }
+    default_alerts:
+      - { name: "{{service}} Memorystore High Memory", panel_id: 5, threshold: 85, for: "5m", severity: "critical", summary: "Memorystore {{service}} memory ratio exceeded 85%." }

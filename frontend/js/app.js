@@ -6,6 +6,7 @@
     demoUser: "admin@acme.example.com",
     instances: [],
     currentInstance: null,
+    templates: [],
     packs: [],
     auditReport: null,
     selectedRemediation: new Map(),
@@ -14,6 +15,7 @@
 
   const DEFAULT_SERVICE_YAML = `instance_id: production
 environment: production
+template: k8s-workload
 service: checkout-bff
 team: checkout
 title: "Checkout BFF — Golden Signals"
@@ -123,6 +125,57 @@ targets:
       state.currentInstance = state.instances[0];
       applyBranding(state.currentInstance);
     }
+  }
+
+  async function loadTemplates() {
+    const data = await apiFetch("/api/templates");
+    state.templates = data.templates || [];
+    const grouped = {};
+    state.templates.forEach((t) => {
+      const p = (t.provider || "other").toUpperCase();
+      if (!grouped[p]) grouped[p] = [];
+      grouped[p].push(t);
+    });
+    const sel = $("templateSelect");
+    if (!sel) return;
+    sel.innerHTML = Object.entries(grouped)
+      .map(
+        ([prov, list]) =>
+          `<optgroup label="${esc(prov)} (${list.length})">${list
+            .map(
+              (t) =>
+                `<option value="${esc(t.id)}" ${t.id === "k8s-workload" ? "selected" : ""}>[${esc(t.category)}] ${esc(t.name)}</option>`
+            )
+            .join("")}</optgroup>`
+      )
+      .join("");
+    updateTemplateDesc();
+  }
+
+  function updateTemplateDesc() {
+    const tpl = state.templates.find((t) => t.id === $("templateSelect")?.value);
+    if ($("templateDesc") && tpl) {
+      $("templateDesc").textContent = `${tpl.description} (${tpl.datasource_type})`;
+    }
+  }
+
+  async function onTemplateChange() {
+    const tpl = state.templates.find((t) => t.id === $("templateSelect").value);
+    if (!tpl) return;
+    updateTemplateDesc();
+    const inst = state.currentInstance;
+    $("serviceYaml").value = `instance_id: ${inst.id}
+environment: ${inst.environment}
+template: ${tpl.id}
+service: ${tpl.id}-main
+team: platform-sre
+title: "${tpl.name}"
+folder: "${inst.default_folder}"
+datasource: ${tpl.default_datasource}
+tags:
+  - tier:critical
+`;
+    await renderServicePreview();
   }
 
   // ---------------- TAB 1: SERVICE ONBOARDING ----------------
@@ -705,6 +758,9 @@ targets:
     $("btnRenderService").addEventListener("click", renderServicePreview);
     $("btnPrService").addEventListener("click", openServicePr);
     $("btnUploadZip").addEventListener("click", uploadZip);
+    if ($("templateSelect")) {
+      $("templateSelect").addEventListener("change", onTemplateChange);
+    }
 
     $("packSelect").addEventListener("change", renderPackThresholds);
     $("btnRenderPack").addEventListener("click", renderPackBatch);
@@ -743,6 +799,7 @@ targets:
     bindEvents();
     await loadMe();
     await loadInstances();
+    await loadTemplates();
     await loadPacks();
     await renderServicePreview();
   }

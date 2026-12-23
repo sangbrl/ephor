@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ ./backend/
 COPY packs/ ./packs/
+COPY templates/ ./templates/
 COPY instances.example.yaml ./instances.example.yaml
 COPY --from=frontend-builder /build/frontend/ ./frontend/
 

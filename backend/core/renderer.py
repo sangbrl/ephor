@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 
 from backend.core.config import GrafanaInstance
+from backend.core.templates import get_dashboard_template, materialize_template_panels
 
 NON_PROD_ENVIRONMENTS = {"staging", "dev", "development", "qa", "sandbox", "non-prod", "test"}
 
@@ -27,11 +28,18 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
     service = str(spec.get("service", "unnamed-service")).strip()
     team = str(spec.get("team", "platform-sre")).strip().lower()
     folder = str(spec.get("folder") or instance.default_folder).strip()
+    template_id = str(spec.get("template") or "k8s-workload").strip().lower()
+    template = get_dashboard_template(template_id)
+
     datasource = str(
         spec.get("datasource")
+        or (template["default_datasource"] if template else "")
         or (instance.allowed_datasources[0] if instance.allowed_datasources else "prometheus-prod")
     ).strip()
-    datasource_type = str(spec.get("datasource_type", "prometheus")).strip()
+    datasource_type = str(
+        spec.get("datasource_type")
+        or (template["datasource_type"] if template else "prometheus")
+    ).strip()
     env = str(spec.get("environment") or instance.environment).strip().lower()
     is_non_prod = env in NON_PROD_ENVIRONMENTS
 
@@ -43,9 +51,14 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
         f"env:{env}",
         "managed-by:ephor",
     ]
+    if template:
+        required_tags.append(f"template:{template['id']}")
     tags = list(dict.fromkeys(required_tags + [str(t) for t in raw_tags if t]))
 
     panels_spec = list(spec.get("panels") or [])
+    template_alerts: list[dict[str, Any]] = []
+    if not panels_spec and template is not None:
+        panels_spec, template_alerts = materialize_template_panels(template, service)
     if not panels_spec:
         rps_expr = f'sum(rate(http_requests_total{{service="{service}"}}[5m]))'
         err_expr = (
@@ -187,6 +200,8 @@ def render_service(spec: dict[str, Any], instance: GrafanaInstance) -> dict[str,
     }
 
     alerts_spec = list(spec.get("alerts") or [])
+    if not alerts_spec and template_alerts:
+        alerts_spec = template_alerts
     if not alerts_spec:
         err_panel = next(
             (p for p in panels if p["type"] == "timeseries" and "Error Rate" in p["title"]),

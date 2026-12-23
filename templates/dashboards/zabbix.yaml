@@ -1,0 +1,55 @@
+# Zabbix On-Premises & Network Infrastructure Dashboard Templates (3 core use cases)
+provider: zabbix
+datasource_type: alexanderzobnin-zabbix-datasource
+default_datasource: zabbix-core
+templates:
+  - id: zabbix-network-device
+    name: "Zabbix — Network Switches, Routers & Firewalls"
+    category: "Networking"
+    description: "Interface utilization %, ICMP packet loss, ping latency, and hardware CPU/temperature."
+    kpis:
+      - { title: "ICMP Packet Loss", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="icmppingloss"}', thresholds: [{ color: green, value: null }, { color: orange, value: 2 }, { color: red, value: 10 }] }
+      - { title: "ICMP Latency", unit: "ms", expr: 'zabbix_item{host="{{service}}",key="icmppingsec"} * 1000', thresholds: [{ color: green, value: null }, { color: orange, value: 50 }, { color: red, value: 150 }] }
+      - { title: "Interface Utilization", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="net.if.util"}', thresholds: [{ color: green, value: null }, { color: orange, value: 70 }, { color: red, value: 85 }] }
+      - { title: "Device CPU", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="system.cpu.util"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+    charts:
+      - { title: "Interface Bandwidth Utilization (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="net.if.util"}' }
+      - { title: "ICMP Packet Loss (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="icmppingloss"}' }
+      - { title: "ICMP Round-Trip Latency (ms)", unit: "ms", expr: 'zabbix_item{host="{{service}}",key="icmppingsec"} * 1000' }
+      - { title: "Interface Errors & Discards", unit: "short", expr: 'zabbix_item{host="{{service}}",key="net.if.in.errors"}' }
+    default_alerts:
+      - { name: "{{service}} High ICMP Packet Loss", panel_id: 6, threshold: 10, for: "3m", severity: "critical", summary: "Network device {{service}} ICMP packet loss exceeded 10%." }
+
+  - id: zabbix-host
+    name: "Zabbix — On-Prem Linux / Windows Server"
+    category: "Infrastructure"
+    description: "Agent availability, CPU utilization, memory usage %, and filesystem utilization."
+    kpis:
+      - { title: "Agent Ping", unit: "short", expr: 'zabbix_item{host="{{service}}",key="agent.ping"}', thresholds: [{ color: red, value: null }, { color: green, value: 1 }] }
+      - { title: "CPU Utilization", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="system.cpu.util"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Memory Used %", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vm.memory.utilization"}', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Disk Used %", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vfs.fs.pused"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+    charts:
+      - { title: "CPU Utilization (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="system.cpu.util"}' }
+      - { title: "Memory Utilization (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vm.memory.utilization"}' }
+      - { title: "Filesystem Utilization (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vfs.fs.pused"}' }
+      - { title: "Network Traffic (bps)", unit: "bps", expr: 'zabbix_item{host="{{service}}",key="net.if.in"}' }
+    default_alerts:
+      - { name: "{{service}} Zabbix Host High Disk", panel_id: 7, threshold: 85, for: "10m", severity: "critical", summary: "Host {{service}} filesystem utilization exceeded 85%." }
+
+  - id: zabbix-vmware-hypervisor
+    name: "Zabbix — VMware ESXi Hypervisor"
+    category: "Virtualization"
+    description: "Hypervisor CPU/memory usage, datastore free %, and storage read/write latency."
+    kpis:
+      - { title: "Host CPU %", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.cpu.usage.perf"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 90 }] }
+      - { title: "Host Memory %", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.memory.used"}', thresholds: [{ color: green, value: null }, { color: orange, value: 80 }, { color: red, value: 90 }] }
+      - { title: "Datastore Used %", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.datastore.size[pused]"}', thresholds: [{ color: green, value: null }, { color: orange, value: 75 }, { color: red, value: 85 }] }
+      - { title: "Storage Latency", unit: "ms", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.datastore.read"}', thresholds: [{ color: green, value: null }, { color: orange, value: 15 }, { color: red, value: 30 }] }
+    charts:
+      - { title: "Hypervisor CPU Usage (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.cpu.usage.perf"}' }
+      - { title: "Hypervisor Memory Usage (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.memory.used"}' }
+      - { title: "Datastore Utilization (%)", unit: "percent", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.datastore.size[pused]"}' }
+      - { title: "Datastore Latency (ms)", unit: "ms", expr: 'zabbix_item{host="{{service}}",key="vmware.hv.datastore.read"}' }
+    default_alerts:
+      - { name: "{{service}} ESXi Datastore Saturation", panel_id: 7, threshold: 85, for: "10m", severity: "critical", summary: "ESXi {{service}} datastore utilization exceeded 85%." }
