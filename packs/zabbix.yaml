@@ -1,0 +1,31 @@
+# Zabbix On-Premises & Network Infrastructure Alert Packs (3 core use cases)
+provider: zabbix
+datasource_type: alexanderzobnin-zabbix-datasource
+default_datasource: zabbix-core
+packs:
+  - id: zabbix-infra
+    name: "Zabbix — Network Switches, Routers & Firewalls"
+    category: "Networking"
+    description: "ICMP packet loss, interface bandwidth saturation, latency, and port errors."
+    rules:
+      - { id: icmp_loss, title: "High ICMP Packet Loss", expr: 'zabbix_item{host="{{target}}",key="icmppingloss"} > {{threshold}}', default_threshold: 10, unit: "%", for: "3m", severity: "critical", summary: "Zabbix device {{target}} ICMP packet loss exceeded {{threshold}}%." }
+      - { id: interface_util, title: "High Interface Utilization", expr: 'zabbix_item{host="{{target}}",key="net.if.util"} > {{threshold}}', default_threshold: 80, unit: "%", for: "5m", severity: "warning", summary: "Zabbix device {{target}} interface utilization exceeded {{threshold}}%." }
+      - { id: icmp_latency, title: "High ICMP Latency", expr: 'zabbix_item{host="{{target}}",key="icmppingsec"} * 1000 > {{threshold}}', default_threshold: 150, unit: "ms", for: "5m", severity: "warning", summary: "Zabbix device {{target}} ICMP latency exceeded {{threshold}}ms." }
+
+  - id: zabbix-host
+    name: "Zabbix — On-Prem Linux / Windows Server"
+    category: "Infrastructure"
+    description: "Agent reachability, CPU, memory, and disk utilization."
+    rules:
+      - { id: agent_down, title: "Zabbix Agent Unreachable", expr: 'zabbix_item{host="{{target}}",key="agent.ping"} < {{threshold}}', default_threshold: 1, unit: "bool", for: "3m", severity: "critical", summary: "Zabbix agent on {{target}} is unreachable." }
+      - { id: zbx_cpu, title: "High CPU Utilization", expr: 'zabbix_item{host="{{target}}",key="system.cpu.util"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "Host {{target}} CPU exceeded {{threshold}}%." }
+      - { id: zbx_disk, title: "Low Disk Space", expr: 'zabbix_item{host="{{target}}",key="vfs.fs.pused"} > {{threshold}}', default_threshold: 85, unit: "%", for: "10m", severity: "critical", summary: "Host {{target}} disk usage exceeded {{threshold}}%." }
+
+  - id: zabbix-vmware-hypervisor
+    name: "Zabbix — VMware ESXi Hypervisor"
+    category: "Virtualization"
+    description: "Hypervisor CPU/memory saturation, datastore space, and storage latency."
+    rules:
+      - { id: esxi_cpu, title: "Hypervisor CPU Saturation", expr: 'zabbix_item{host="{{target}}",key="vmware.hv.cpu.usage.perf"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "ESXi host {{target}} CPU exceeded {{threshold}}%." }
+      - { id: esxi_datastore, title: "Datastore Space Low", expr: 'zabbix_item{host="{{target}}",key="vmware.hv.datastore.size[pused]"} > {{threshold}}', default_threshold: 85, unit: "%", for: "10m", severity: "critical", summary: "ESXi host {{target}} datastore utilization exceeded {{threshold}}%." }
+      - { id: esxi_storage_lat, title: "High Datastore Latency", expr: 'zabbix_item{host="{{target}}",key="vmware.hv.datastore.read"} > {{threshold}}', default_threshold: 25, unit: "ms", for: "5m", severity: "warning", summary: "ESXi host {{target}} datastore latency exceeded {{threshold}}ms." }

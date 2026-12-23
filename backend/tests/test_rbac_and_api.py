@@ -130,9 +130,9 @@ def test_alert_packs_and_bulk_generation() -> None:
         "prometheus-node-exporter",
         "kubernetes-cadvisor",
         "postgresql-mysql",
-        "aws-cloudwatch",
-        "azure-monitor-kql",
-        "gcp-monitoring",
+        "aws-rds",
+        "azure-postgresql",
+        "gcp-cloud-sql",
         "zabbix-infra",
     }.issubset(pack_ids)
 

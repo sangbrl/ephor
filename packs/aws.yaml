@@ -1,0 +1,92 @@
+# AWS CloudWatch Alert Packs (10 most widely used production services)
+provider: aws
+datasource_type: cloudwatch
+default_datasource: cloudwatch-prod
+packs:
+  - id: aws-ec2
+    name: "AWS EC2 — Compute Instances"
+    category: "Compute"
+    description: "CPU saturation, status check failures, and EBS burst balance exhaustion."
+    rules:
+      - { id: ec2_cpu, title: "High CPUUtilization", expr: 'AWS/EC2:CPUUtilization{InstanceId="{{target}}"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "EC2 {{target}} CPUUtilization exceeded {{threshold}}%." }
+      - { id: ec2_status_failed, title: "Status Check Failed", expr: 'AWS/EC2:StatusCheckFailed{InstanceId="{{target}}"} >= {{threshold}}', default_threshold: 1, unit: "count", for: "2m", severity: "critical", summary: "EC2 {{target}} failed instance or system status check." }
+      - { id: ebs_burst_low, title: "Low EBS Burst Balance", expr: 'AWS/EBS:BurstBalance{VolumeId="{{target}}"} < {{threshold}}', default_threshold: 25, unit: "%", for: "10m", severity: "warning", summary: "EBS volume {{target}} burst balance dropped below {{threshold}}%." }
+
+  - id: aws-rds
+    name: "AWS RDS / Aurora — Relational Databases"
+    category: "Databases"
+    description: "CPU, low free storage, high connections, write latency, and replica lag."
+    rules:
+      - { id: rds_cpu, title: "High CPUUtilization", expr: 'AWS/RDS:CPUUtilization{DBInstanceIdentifier="{{target}}"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "RDS {{target}} CPUUtilization exceeded {{threshold}}%." }
+      - { id: rds_storage_free, title: "Low FreeStorageSpace", expr: 'AWS/RDS:FreeStorageSpace{DBInstanceIdentifier="{{target}}"} < {{threshold}}', default_threshold: 10737418240, unit: "bytes", for: "10m", severity: "critical", summary: "RDS {{target}} FreeStorageSpace dropped below {{threshold}} bytes." }
+      - { id: rds_write_latency, title: "High WriteLatency", expr: 'AWS/RDS:WriteLatency{DBInstanceIdentifier="{{target}}"} > {{threshold}}', default_threshold: 0.1, unit: "s", for: "5m", severity: "critical", summary: "RDS {{target}} WriteLatency exceeded {{threshold}}s." }
+      - { id: rds_replica_lag, title: "High ReplicaLag", expr: 'AWS/RDS:ReplicaLag{DBInstanceIdentifier="{{target}}"} > {{threshold}}', default_threshold: 30, unit: "s", for: "5m", severity: "critical", summary: "RDS {{target}} ReplicaLag exceeded {{threshold}}s." }
+
+  - id: aws-eks
+    name: "AWS EKS — Managed Kubernetes"
+    category: "Containers"
+    description: "Node CPU/memory saturation, failed nodes, and container restart spikes."
+    rules:
+      - { id: eks_node_cpu, title: "Node CPU Saturation", expr: 'ContainerInsights:node_cpu_utilization{ClusterName="{{target}}"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "EKS {{target}} node CPU exceeded {{threshold}}%." }
+      - { id: eks_node_mem, title: "Node Memory Saturation", expr: 'ContainerInsights:node_memory_utilization{ClusterName="{{target}}"} > {{threshold}}', default_threshold: 88, unit: "%", for: "5m", severity: "critical", summary: "EKS {{target}} node memory exceeded {{threshold}}%." }
+      - { id: eks_failed_nodes, title: "Failed Cluster Nodes", expr: 'ContainerInsights:cluster_failed_node_count{ClusterName="{{target}}"} >= {{threshold}}', default_threshold: 1, unit: "count", for: "3m", severity: "critical", summary: "EKS {{target}} has {{threshold}} or more failed nodes." }
+
+  - id: aws-lambda
+    name: "AWS Lambda — Serverless Functions"
+    category: "Serverless"
+    description: "Invocation error spikes, throttling, and P95 duration degradation."
+    rules:
+      - { id: lambda_errors, title: "Invocation Errors", expr: 'AWS/Lambda:Errors{FunctionName="{{target}}"} > {{threshold}}', default_threshold: 5, unit: "count", for: "5m", severity: "critical", summary: "Lambda {{target}} exceeded {{threshold}} errors." }
+      - { id: lambda_throttles, title: "Function Throttles", expr: 'AWS/Lambda:Throttles{FunctionName="{{target}}"} >= {{threshold}}', default_threshold: 1, unit: "count", for: "3m", severity: "critical", summary: "Lambda {{target}} is being throttled." }
+      - { id: lambda_duration_p95, title: "High Duration P95", expr: 'AWS/Lambda:Duration{FunctionName="{{target}}",stat="p95"} > {{threshold}}', default_threshold: 5000, unit: "ms", for: "5m", severity: "warning", summary: "Lambda {{target}} P95 duration exceeded {{threshold}}ms." }
+
+  - id: aws-alb
+    name: "AWS ALB — Application Load Balancer"
+    category: "Networking"
+    description: "Target 5xx errors, ELB 5xx errors, target latency P95, and unhealthy hosts."
+    rules:
+      - { id: alb_target_5xx, title: "Target 5xx Spike", expr: 'AWS/ApplicationELB:HTTPCode_Target_5XX_Count{LoadBalancer="{{target}}"} > {{threshold}}', default_threshold: 20, unit: "count", for: "5m", severity: "critical", summary: "ALB {{target}} target 5xx errors exceeded {{threshold}}." }
+      - { id: alb_unhealthy_hosts, title: "Unhealthy Target Hosts", expr: 'AWS/ApplicationELB:UnHealthyHostCount{LoadBalancer="{{target}}"} >= {{threshold}}', default_threshold: 1, unit: "count", for: "3m", severity: "critical", summary: "ALB {{target}} has unhealthy backend targets." }
+      - { id: alb_latency_p95, title: "High TargetResponseTime P95", expr: 'AWS/ApplicationELB:TargetResponseTime{LoadBalancer="{{target}}",stat="p95"} > {{threshold}}', default_threshold: 1.0, unit: "s", for: "5m", severity: "warning", summary: "ALB {{target}} P95 response time exceeded {{threshold}}s." }
+
+  - id: aws-sqs
+    name: "AWS SQS — Message Queues & DLQ"
+    category: "Messaging"
+    description: "Oldest message age, queue backlog depth, and dead-letter queue accumulation."
+    rules:
+      - { id: sqs_oldest_age, title: "High Oldest Message Age", expr: 'AWS/SQS:ApproximateAgeOfOldestMessage{QueueName="{{target}}"} > {{threshold}}', default_threshold: 600, unit: "s", for: "5m", severity: "warning", summary: "SQS {{target}} oldest message age exceeded {{threshold}}s." }
+      - { id: sqs_backlog, title: "Queue Backlog Spike", expr: 'AWS/SQS:ApproximateNumberOfMessagesVisible{QueueName="{{target}}"} > {{threshold}}', default_threshold: 1000, unit: "count", for: "10m", severity: "warning", summary: "SQS {{target}} visible messages exceeded {{threshold}}." }
+
+  - id: aws-dynamodb
+    name: "AWS DynamoDB — NoSQL Tables"
+    category: "Databases"
+    description: "Throttled requests, system errors, and elevated request latency."
+    rules:
+      - { id: ddb_throttles, title: "Throttled Requests", expr: 'AWS/DynamoDB:ThrottledRequests{TableName="{{target}}"} > {{threshold}}', default_threshold: 5, unit: "count", for: "5m", severity: "critical", summary: "DynamoDB {{target}} throttled requests exceeded {{threshold}}." }
+      - { id: ddb_system_errors, title: "System Errors", expr: 'AWS/DynamoDB:SystemErrors{TableName="{{target}}"} >= {{threshold}}', default_threshold: 1, unit: "count", for: "3m", severity: "critical", summary: "DynamoDB {{target}} reported system errors." }
+      - { id: ddb_latency, title: "High Request Latency", expr: 'AWS/DynamoDB:SuccessfulRequestLatency{TableName="{{target}}"} > {{threshold}}', default_threshold: 50, unit: "ms", for: "5m", severity: "warning", summary: "DynamoDB {{target}} latency exceeded {{threshold}}ms." }
+
+  - id: aws-elasticache
+    name: "AWS ElastiCache — Redis / Valkey"
+    category: "Caching"
+    description: "Engine CPU, memory saturation, cache hit rate drop, and key evictions."
+    rules:
+      - { id: ec_engine_cpu, title: "High Engine CPU", expr: 'AWS/ElastiCache:EngineCPUUtilization{CacheClusterId="{{target}}"} > {{threshold}}', default_threshold: 80, unit: "%", for: "5m", severity: "warning", summary: "ElastiCache {{target}} engine CPU exceeded {{threshold}}%." }
+      - { id: ec_memory, title: "High Database Memory Usage", expr: 'AWS/ElastiCache:DatabaseMemoryUsagePercentage{CacheClusterId="{{target}}"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "critical", summary: "ElastiCache {{target}} memory usage exceeded {{threshold}}%." }
+      - { id: ec_evictions, title: "High Key Evictions", expr: 'AWS/ElastiCache:Evictions{CacheClusterId="{{target}}"} > {{threshold}}', default_threshold: 100, unit: "count", for: "5m", severity: "warning", summary: "ElastiCache {{target}} evictions exceeded {{threshold}}." }
+
+  - id: aws-s3
+    name: "AWS S3 — Object Storage"
+    category: "Storage"
+    description: "5xx server errors and first-byte latency degradation."
+    rules:
+      - { id: s3_5xx, title: "S3 5xx Errors", expr: 'AWS/S3:5xxErrors{BucketName="{{target}}"} > {{threshold}}', default_threshold: 5, unit: "count", for: "5m", severity: "critical", summary: "S3 bucket {{target}} returned more than {{threshold}} 5xx errors." }
+      - { id: s3_latency, title: "High FirstByteLatency", expr: 'AWS/S3:FirstByteLatency{BucketName="{{target}}"} > {{threshold}}', default_threshold: 250, unit: "ms", for: "10m", severity: "warning", summary: "S3 bucket {{target}} first-byte latency exceeded {{threshold}}ms." }
+
+  - id: aws-ecs
+    name: "AWS ECS — Fargate & Container Services"
+    category: "Containers"
+    description: "Service CPU/memory saturation and running task shortfall."
+    rules:
+      - { id: ecs_cpu, title: "Service CPU Saturation", expr: 'AWS/ECS:CPUUtilization{ServiceName="{{target}}"} > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "ECS service {{target}} CPU exceeded {{threshold}}%." }
+      - { id: ecs_memory, title: "Service Memory Saturation", expr: 'AWS/ECS:MemoryUtilization{ServiceName="{{target}}"} > {{threshold}}', default_threshold: 88, unit: "%", for: "5m", severity: "critical", summary: "ECS service {{target}} memory exceeded {{threshold}}%." }

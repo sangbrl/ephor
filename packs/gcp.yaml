@@ -1,0 +1,71 @@
+# GCP Cloud Monitoring Alert Packs (8 most widely used production services)
+provider: gcp
+datasource_type: stackdriver
+default_datasource: cloud-monitoring-prod
+packs:
+  - id: gcp-gke
+    name: "GCP GKE — Google Kubernetes Engine"
+    category: "Containers"
+    description: "Node CPU/memory allocatable saturation and container restart spikes."
+    rules:
+      - { id: gke_cpu, title: "Node CPU Allocatable Saturation", expr: 'kubernetes.io/node/cpu/allocatable_utilization{cluster_name="{{target}}"} * 100 > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "GKE {{target}} node CPU exceeded {{threshold}}%." }
+      - { id: gke_mem, title: "Node Memory Allocatable Saturation", expr: 'kubernetes.io/node/memory/allocatable_utilization{cluster_name="{{target}}"} * 100 > {{threshold}}', default_threshold: 88, unit: "%", for: "5m", severity: "critical", summary: "GKE {{target}} node memory exceeded {{threshold}}%." }
+      - { id: gke_restarts, title: "Container Restart Spike", expr: 'kubernetes.io/container/restart_count{cluster_name="{{target}}"} > {{threshold}}', default_threshold: 5, unit: "count", for: "5m", severity: "critical", summary: "GKE {{target}} container restarts exceeded {{threshold}}." }
+
+  - id: gcp-cloud-run
+    name: "GCP Cloud Run — Serverless Containers"
+    category: "Serverless"
+    description: "HTTP 5xx errors, P95 latency, and container CPU saturation."
+    rules:
+      - { id: cr_5xx, title: "HTTP 5xx Error Spike", expr: 'run.googleapis.com/request_count{service_name="{{target}}",response_code_class="5xx"} > {{threshold}}', default_threshold: 15, unit: "count", for: "5m", severity: "critical", summary: "Cloud Run {{target}} exceeded {{threshold}} HTTP 5xx errors." }
+      - { id: cr_latency_p95, title: "High Request Latency P95", expr: 'run.googleapis.com/request_latencies{service_name="{{target}}",aligner="ALIGN_PERCENTILE_95"} > {{threshold}}', default_threshold: 1000, unit: "ms", for: "5m", severity: "warning", summary: "Cloud Run {{target}} P95 latency exceeded {{threshold}}ms." }
+      - { id: cr_cpu, title: "Container CPU Saturation", expr: 'run.googleapis.com/container/cpu/utilizations{service_name="{{target}}"} * 100 > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "Cloud Run {{target}} container CPU exceeded {{threshold}}%." }
+
+  - id: gcp-cloud-sql
+    name: "GCP Cloud SQL — PostgreSQL / MySQL"
+    category: "Databases"
+    description: "CPU, disk saturation, and replication lag."
+    rules:
+      - { id: gcp_sql_cpu, title: "High CPU Utilization", expr: 'cloudsql.googleapis.com/database/cpu/utilization{database_id="{{target}}"} * 100 > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "Cloud SQL {{target}} CPU utilization exceeded {{threshold}}%." }
+      - { id: gcp_sql_disk, title: "Disk Saturation", expr: 'cloudsql.googleapis.com/database/disk/utilization{database_id="{{target}}"} * 100 > {{threshold}}', default_threshold: 85, unit: "%", for: "10m", severity: "critical", summary: "Cloud SQL {{target}} disk utilization exceeded {{threshold}}%." }
+      - { id: gcp_sql_lag, title: "High Replication Lag", expr: 'cloudsql.googleapis.com/database/replication/replica_lag{database_id="{{target}}"} > {{threshold}}', default_threshold: 30, unit: "s", for: "5m", severity: "critical", summary: "Cloud SQL {{target}} replication lag exceeded {{threshold}}s." }
+
+  - id: gcp-gce
+    name: "GCP Compute Engine — Virtual Machines"
+    category: "Compute"
+    description: "VM CPU saturation and sustained high disk IOPS."
+    rules:
+      - { id: gce_cpu, title: "VM CPU Saturation", expr: 'compute.googleapis.com/instance/cpu/utilization{instance_name="{{target}}"} * 100 > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "GCE {{target}} CPU utilization exceeded {{threshold}}%." }
+      - { id: gce_disk_ops, title: "High Disk Write IOPS", expr: 'compute.googleapis.com/instance/disk/write_ops_count{instance_name="{{target}}"} > {{threshold}}', default_threshold: 5000, unit: "iops", for: "10m", severity: "warning", summary: "GCE {{target}} disk write IOPS exceeded {{threshold}}." }
+
+  - id: gcp-pubsub
+    name: "GCP Cloud Pub/Sub — Event Streaming"
+    category: "Messaging"
+    description: "Oldest unacked message age, undelivered backlog, and dead-letter messages."
+    rules:
+      - { id: pubsub_age, title: "High Oldest Unacked Age", expr: 'pubsub.googleapis.com/subscription/oldest_unacked_message_age{subscription_id="{{target}}"} > {{threshold}}', default_threshold: 600, unit: "s", for: "5m", severity: "warning", summary: "Pub/Sub {{target}} oldest unacked message exceeded {{threshold}}s." }
+      - { id: pubsub_dlq, title: "Dead-Letter Messages", expr: 'pubsub.googleapis.com/subscription/dead_letter_message_count{subscription_id="{{target}}"} >= {{threshold}}', default_threshold: 1, unit: "count", for: "5m", severity: "critical", summary: "Pub/Sub {{target}} forwarded messages to dead-letter topic." }
+
+  - id: gcp-cloud-load-balancer
+    name: "GCP Cloud Load Balancing"
+    category: "Networking"
+    description: "Global HTTP 5xx errors and total P95 latency."
+    rules:
+      - { id: gcp_lb_5xx, title: "HTTP 5xx Spike", expr: 'loadbalancing.googleapis.com/https/request_count{backend_target_name="{{target}}",response_code_class="500"} > {{threshold}}', default_threshold: 20, unit: "count", for: "5m", severity: "critical", summary: "Cloud LB {{target}} HTTP 5xx count exceeded {{threshold}}." }
+      - { id: gcp_lb_latency, title: "High Total Latency P95", expr: 'loadbalancing.googleapis.com/https/total_latencies{backend_target_name="{{target}}",aligner="ALIGN_PERCENTILE_95"} > {{threshold}}', default_threshold: 1000, unit: "ms", for: "5m", severity: "warning", summary: "Cloud LB {{target}} P95 latency exceeded {{threshold}}ms." }
+
+  - id: gcp-bigquery
+    name: "GCP BigQuery — Data Warehouse"
+    category: "Analytics"
+    description: "Slow P95 queries and excessive scanned bytes."
+    rules:
+      - { id: bq_query_p95, title: "Slow Query Execution P95", expr: 'bigquery.googleapis.com/query/execution_times{project_id="{{target}}",aligner="ALIGN_PERCENTILE_95"} > {{threshold}}', default_threshold: 30000, unit: "ms", for: "10m", severity: "warning", summary: "BigQuery {{target}} P95 query time exceeded {{threshold}}ms." }
+      - { id: bq_slots, title: "High Slot Contention", expr: 'bigquery.googleapis.com/slots/allocated{project_id="{{target}}"} > {{threshold}}', default_threshold: 1800, unit: "slots", for: "10m", severity: "warning", summary: "BigQuery {{target}} allocated slots exceeded {{threshold}}." }
+
+  - id: gcp-memorystore
+    name: "GCP Memorystore — Redis"
+    category: "Caching"
+    description: "Memory ratio saturation, low cache hit ratio, and key evictions."
+    rules:
+      - { id: ms_mem, title: "High Memory Usage Ratio", expr: 'redis.googleapis.com/stats/memory/usage_ratio{instance_id="{{target}}"} * 100 > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "critical", summary: "Memorystore {{target}} memory usage exceeded {{threshold}}%." }
+      - { id: ms_hit_ratio, title: "Low Cache Hit Ratio", expr: 'redis.googleapis.com/stats/cache_hit_ratio{instance_id="{{target}}"} * 100 < {{threshold}}', default_threshold: 80, unit: "%", for: "10m", severity: "warning", summary: "Memorystore {{target}} cache hit ratio dropped below {{threshold}}%." }

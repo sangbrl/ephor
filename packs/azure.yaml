@@ -1,0 +1,88 @@
+# Azure Monitor / KQL Alert Packs (10 most widely used production services)
+provider: azure
+datasource_type: grafana-azure-monitor-datasource
+default_datasource: azure-monitor-prod
+packs:
+  - id: azure-aks
+    name: "Azure AKS — Managed Kubernetes"
+    category: "Containers"
+    description: "Node CPU/memory percentage, pod restart spikes, and pending pods."
+    rules:
+      - { id: aks_cpu, title: "Node CPU Saturation", expr: 'InsightsMetrics | where Cluster == "{{target}}" and Name == "cpuUsagePercentage" | summarize avg(Val) > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "AKS {{target}} node CPU exceeded {{threshold}}%." }
+      - { id: aks_mem, title: "Node Memory Saturation", expr: 'InsightsMetrics | where Cluster == "{{target}}" and Name == "memoryWorkingSetPercentage" | summarize avg(Val) > {{threshold}}', default_threshold: 88, unit: "%", for: "5m", severity: "critical", summary: "AKS {{target}} node memory exceeded {{threshold}}%." }
+      - { id: aks_restarts, title: "Pod CrashLoop Restarts", expr: 'KubePodInventory | where ClusterName == "{{target}}" | summarize sum(PodRestartCount) > {{threshold}}', default_threshold: 5, unit: "count", for: "5m", severity: "critical", summary: "AKS {{target}} pod restarts exceeded {{threshold}}." }
+
+  - id: azure-app-service
+    name: "Azure App Service — Web Apps & APIs"
+    category: "Compute"
+    description: "HTTP 5xx errors, response time degradation, and memory pressure."
+    rules:
+      - { id: app_http_5xx, title: "HTTP 5xx Spike (KQL)", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "Http5xx" | summarize sum(Total) > {{threshold}}', default_threshold: 10, unit: "count", for: "5m", severity: "critical", summary: "App Service {{target}} recorded more than {{threshold}} HTTP 5xx errors." }
+      - { id: app_latency, title: "High AverageResponseTime", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "AverageResponseTime" | summarize avg(Average) > {{threshold}}', default_threshold: 1.0, unit: "s", for: "5m", severity: "warning", summary: "App Service {{target}} average response time exceeded {{threshold}}s." }
+      - { id: app_memory, title: "High MemoryPercentage", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "MemoryPercentage" | summarize avg(Average) > {{threshold}}', default_threshold: 88, unit: "%", for: "5m", severity: "critical", summary: "App Service {{target}} memory exceeded {{threshold}}%." }
+
+  - id: azure-postgresql
+    name: "Azure Database for PostgreSQL (Flexible)"
+    category: "Databases"
+    description: "CPU, storage saturation, active connections, and replication delay."
+    rules:
+      - { id: az_pg_cpu, title: "High CPU Percent (KQL)", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "cpu_percent" | summarize avg(Average) > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "Azure PostgreSQL {{target}} CPU exceeded {{threshold}}%." }
+      - { id: az_pg_storage, title: "High Storage Percent", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "storage_percent" | summarize max(Maximum) > {{threshold}}', default_threshold: 85, unit: "%", for: "10m", severity: "critical", summary: "Azure PostgreSQL {{target}} storage exceeded {{threshold}}%." }
+      - { id: az_pg_lag, title: "High Replication Delay", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "physical_replication_delay_in_seconds" | summarize max(Maximum) > {{threshold}}', default_threshold: 30, unit: "s", for: "5m", severity: "critical", summary: "Azure PostgreSQL {{target}} replication lag exceeded {{threshold}}s." }
+
+  - id: azure-sql
+    name: "Azure SQL Database"
+    category: "Databases"
+    description: "DTU/CPU saturation, storage limits, deadlocks, and failed connections."
+    rules:
+      - { id: az_sql_dtu, title: "High DTU / CPU Consumption", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "dtu_consumption_percent" | summarize avg(Average) > {{threshold}}', default_threshold: 90, unit: "%", for: "5m", severity: "critical", summary: "Azure SQL {{target}} DTU consumption exceeded {{threshold}}%." }
+      - { id: az_sql_deadlocks, title: "Database Deadlocks", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "deadlock" | summarize sum(Total) >= {{threshold}}', default_threshold: 1, unit: "count", for: "5m", severity: "warning", summary: "Azure SQL {{target}} detected deadlocks." }
+      - { id: az_sql_storage, title: "High Storage Percent", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "storage_percent" | summarize max(Maximum) > {{threshold}}', default_threshold: 85, unit: "%", for: "10m", severity: "critical", summary: "Azure SQL {{target}} storage exceeded {{threshold}}%." }
+
+  - id: azure-app-gateway
+    name: "Azure Application Gateway / WAF"
+    category: "Networking"
+    description: "Failed requests 5xx, unhealthy backend hosts, and backend latency."
+    rules:
+      - { id: appgw_failed, title: "Failed Requests (5xx)", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "FailedRequests" | summarize sum(Total) > {{threshold}}', default_threshold: 20, unit: "count", for: "5m", severity: "critical", summary: "App Gateway {{target}} failed requests exceeded {{threshold}}." }
+      - { id: appgw_unhealthy, title: "Unhealthy Backend Hosts", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "UnhealthyHostCount" | summarize max(Maximum) >= {{threshold}}', default_threshold: 1, unit: "count", for: "3m", severity: "critical", summary: "App Gateway {{target}} has unhealthy backend hosts." }
+
+  - id: azure-service-bus
+    name: "Azure Service Bus — Queues & Topics"
+    category: "Messaging"
+    description: "Dead-letter queue growth, active message backlog, and server errors."
+    rules:
+      - { id: sb_dlq, title: "Dead-Letter Queue Messages", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "DeadletteredMessages" | summarize max(Maximum) > {{threshold}}', default_threshold: 10, unit: "count", for: "5m", severity: "warning", summary: "Service Bus {{target}} DLQ exceeded {{threshold}} messages." }
+      - { id: sb_server_errors, title: "Server Errors", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "ServerErrors" | summarize sum(Total) >= {{threshold}}', default_threshold: 1, unit: "count", for: "5m", severity: "critical", summary: "Service Bus {{target}} reported server errors." }
+
+  - id: azure-functions
+    name: "Azure Functions — Serverless"
+    category: "Serverless"
+    description: "HTTP 5xx errors and execution latency degradation."
+    rules:
+      - { id: fn_http_5xx, title: "HTTP 5xx Errors", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "Http5xx" | summarize sum(Total) > {{threshold}}', default_threshold: 5, unit: "count", for: "5m", severity: "critical", summary: "Azure Function {{target}} exceeded {{threshold}} HTTP 5xx errors." }
+      - { id: fn_latency, title: "High Response Time", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "AverageResponseTime" | summarize avg(Average) > {{threshold}}', default_threshold: 2000, unit: "ms", for: "5m", severity: "warning", summary: "Azure Function {{target}} latency exceeded {{threshold}}ms." }
+
+  - id: azure-cosmosdb
+    name: "Azure Cosmos DB — NoSQL"
+    category: "Databases"
+    description: "Normalized RU saturation, availability drops, and server latency."
+    rules:
+      - { id: cosmos_ru, title: "High Normalized RU %", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "NormalizedRUConsumption" | summarize max(Maximum) > {{threshold}}', default_threshold: 90, unit: "%", for: "5m", severity: "critical", summary: "Cosmos DB {{target}} normalized RU exceeded {{threshold}}%." }
+      - { id: cosmos_avail, title: "Service Availability Drop", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "ServiceAvailability" | summarize min(Minimum) < {{threshold}}', default_threshold: 99.9, unit: "%", for: "5m", severity: "critical", summary: "Cosmos DB {{target}} availability dropped below {{threshold}}%." }
+
+  - id: azure-redis
+    name: "Azure Cache for Redis"
+    category: "Caching"
+    description: "Server load saturation and memory pressure."
+    rules:
+      - { id: az_redis_load, title: "High Server Load", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "serverLoad" | summarize avg(Average) > {{threshold}}', default_threshold: 85, unit: "%", for: "5m", severity: "warning", summary: "Azure Redis {{target}} server load exceeded {{threshold}}%." }
+      - { id: az_redis_mem, title: "High Used Memory %", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "usedmemorypercentage" | summarize avg(Average) > {{threshold}}', default_threshold: 88, unit: "%", for: "5m", severity: "critical", summary: "Azure Redis {{target}} used memory exceeded {{threshold}}%." }
+
+  - id: azure-storage
+    name: "Azure Storage Accounts"
+    category: "Storage"
+    description: "Availability drops and high E2E latency."
+    rules:
+      - { id: az_stg_avail, title: "Availability Drop", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "Availability" | summarize min(Minimum) < {{threshold}}', default_threshold: 99.5, unit: "%", for: "5m", severity: "critical", summary: "Azure Storage {{target}} availability dropped below {{threshold}}%." }
+      - { id: az_stg_latency, title: "High Success E2E Latency", expr: 'AzureMetrics | where Resource == "{{target}}" and MetricName == "SuccessE2ELatency" | summarize avg(Average) > {{threshold}}', default_threshold: 500, unit: "ms", for: "10m", severity: "warning", summary: "Azure Storage {{target}} E2E latency exceeded {{threshold}}ms." }

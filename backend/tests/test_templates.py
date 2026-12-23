@@ -84,3 +84,48 @@ def test_templates_api_endpoints() -> None:
 
     missing = client.get("/api/templates/nonexistent-tpl")
     assert missing.status_code == 404
+
+
+def test_all_41_alert_packs_loaded_and_renderable() -> None:
+    from backend.core.packs import list_alert_packs
+    from backend.core.renderer import render_alert_pack_batch
+
+    packs = list_alert_packs()
+    assert len(packs) == 41
+
+    counts: dict[str, int] = {}
+    total_rules = 0
+    inst = GrafanaInstance(id="production", name="Prod", environment="production")
+
+    for pack in packs:
+        prov = pack["provider"]
+        counts[prov] = counts.get(prov, 0) + 1
+        rules = pack.get("rules") or []
+        assert len(rules) >= 2, f"Alert pack {pack['id']} must define at least 2 rules"
+        total_rules += len(rules)
+
+        batch = render_alert_pack_batch(
+            inventory={"team": "platform-sre", "targets": [{"name": f"{pack['id']}-target-01"}]},
+            pack=pack,
+            instance=inst,
+        )
+        assert batch["rules_count"] == len(rules)
+        for rendered_rule in batch["provisioning"]["groups"][0]["rules"]:
+            assert rendered_rule["uid"]
+            assert rendered_rule["annotations"]["__dashboardUid__"]
+            assert rendered_rule["annotations"]["__panelId__"]
+
+    assert counts == {
+        "aws": 10,
+        "azure": 10,
+        "gcp": 8,
+        "prometheus": 10,
+        "zabbix": 3,
+    }
+    assert total_rules >= 100
+
+    client = TestClient(create_app(Settings(demo_mode=True, database_url="sqlite:///:memory:")))
+    resp = client.get("/api/packs?provider=gcp")
+    assert resp.status_code == 200
+    assert resp.json()["count"] == 8
+

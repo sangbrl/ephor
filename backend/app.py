@@ -380,8 +380,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Tab 2: Alert Packs & Bulk Provisioning
     # ------------------------------------------------------------------
     @app.get("/api/packs")
-    def api_list_packs(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
-        return {"packs": list_alert_packs()}
+    def api_list_packs(
+        provider: str = "",
+        category: str = "",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        packs = list_alert_packs(provider=provider, category=category)
+        by_provider: dict[str, int] = {}
+        total_rules = 0
+        for p in packs:
+            prov = p.get("provider", "custom")
+            by_provider[prov] = by_provider.get(prov, 0) + 1
+            total_rules += len(p.get("rules") or [])
+        return {
+            "packs": packs,
+            "count": len(packs),
+            "total_rules": total_rules,
+            "by_provider": by_provider,
+        }
 
     @app.post("/api/packs/render")
     def api_packs_render(

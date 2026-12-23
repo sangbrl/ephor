@@ -249,8 +249,22 @@ tags:
   async function loadPacks() {
     const data = await apiFetch("/api/packs");
     state.packs = data.packs || [];
-    $("packSelect").innerHTML = state.packs
-      .map((p) => `<option value="${esc(p.id)}">[${esc(p.category)}] ${esc(p.name)} (${p.rules.length} rules/target)</option>`)
+    const grouped = {};
+    state.packs.forEach((p) => {
+      const prov = (p.provider || "custom").toUpperCase();
+      if (!grouped[prov]) grouped[prov] = [];
+      grouped[prov].push(p);
+    });
+    $("packSelect").innerHTML = Object.entries(grouped)
+      .map(
+        ([prov, list]) =>
+          `<optgroup label="${esc(prov)} (${list.length})">${list
+            .map(
+              (p) =>
+                `<option value="${esc(p.id)}" ${p.id === "prometheus-node-exporter" ? "selected" : ""}>[${esc(p.category)}] ${esc(p.name)} (${p.rules.length} rules/target)</option>`
+            )
+            .join("")}</optgroup>`
+      )
       .join("");
     renderPackThresholds();
   }
