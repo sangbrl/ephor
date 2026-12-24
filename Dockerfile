@@ -9,7 +9,7 @@ FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    DEMO_MODE=true \
+    DEMO_MODE=false \
     EPHOR_PORT=8000
 
 RUN groupadd --system ephor && useradd --system --gid ephor --home /opt/ephor --shell /usr/sbin/nologin ephor

@@ -667,41 +667,58 @@ tags:
 
   // ---------------- TAB 5: ACCESS & RBAC ----------------
   async function loadAccess() {
-    const [uData, tData, lData] = await Promise.all([
-      apiFetch("/api/access/users"),
-      apiFetch("/api/access/teams"),
-      apiFetch("/api/access/audit-log?limit=50"),
-    ]);
-
     const isAdmin = Boolean(state.me?.permissions?.can_admin);
-    $("usersTableBody").innerHTML = (uData.users || [])
-      .map(
-        (u) => `<tr>
-          <td><strong>${esc(u.display_name)}</strong><br/><span class="muted">${esc(u.email)}</span></td>
-          <td>
-            <select class="field user-role-sel" data-uid="${esc(u.id)}" ${isAdmin ? "" : "disabled"} style="width:auto;">
-              ${["Viewer", "Editor", "Admin"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
-            </select>
-          </td>
-          <td>${(u.teams || []).map((t) => `<span class="badge badge-neutral">${esc(t)}</span>`).join(" ") || "<span class='muted'>—</span>"}</td>
-          <td><button class="btn btn-sm btn-save-user" data-uid="${esc(u.id)}" ${isAdmin ? "" : "disabled"}>Save</button></td>
-        </tr>`
-      )
-      .join("");
+    const tData = await apiFetch("/api/access/teams");
 
-    document.querySelectorAll(".btn-save-user").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const uid = btn.dataset.uid;
-        const role = document.querySelector(`.user-role-sel[data-uid="${uid}"]`).value;
-        try {
-          await apiFetch(`/api/access/users/${uid}`, { method: "PUT", body: JSON.stringify({ role }) });
-          showToast("User role updated and logged to audit trail!");
-          await loadAccess();
-        } catch (err) {
-          showToast(`RBAC error: ${err.message}`);
-        }
+    if (isAdmin) {
+      const [uData, lData] = await Promise.all([
+        apiFetch("/api/access/users"),
+        apiFetch("/api/access/audit-log?limit=50"),
+      ]);
+      $("usersTableBody").innerHTML = (uData.users || [])
+        .map(
+          (u) => `<tr>
+            <td><strong>${esc(u.display_name)}</strong><br/><span class="muted">${esc(u.email)}</span></td>
+            <td>
+              <select class="field user-role-sel" data-uid="${esc(u.id)}" style="width:auto;">
+                ${["Viewer", "Editor", "Admin"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
+              </select>
+            </td>
+            <td>${(u.teams || []).map((t) => `<span class="badge badge-neutral">${esc(t)}</span>`).join(" ") || "<span class='muted'>—</span>"}</td>
+            <td><button class="btn btn-sm btn-save-user" data-uid="${esc(u.id)}">Save</button></td>
+          </tr>`
+        )
+        .join("");
+
+      document.querySelectorAll(".btn-save-user").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const uid = btn.dataset.uid;
+          const role = document.querySelector(`.user-role-sel[data-uid="${uid}"]`).value;
+          try {
+            await apiFetch(`/api/access/users/${uid}`, { method: "PUT", body: JSON.stringify({ role }) });
+            showToast("User role updated and logged to audit trail!");
+            await loadAccess();
+          } catch (err) {
+            showToast(`RBAC error: ${err.message}`);
+          }
+        });
       });
-    });
+
+      $("auditLogTableBody").innerHTML = (lData.entries || [])
+        .map(
+          (e) => `<tr>
+            <td class="muted">${esc(String(e.created_at).slice(0, 19))}</td>
+            <td>${esc(e.actor_email)} <span class="badge badge-neutral">${esc(e.actor_role)}</span></td>
+            <td><code>${esc(e.action)}</code></td>
+            <td>${esc(e.resource_type)} / <code>${esc(e.resource_id)}</code></td>
+            <td><code>${esc(e.instance_id || "—")}</code></td>
+          </tr>`
+        )
+        .join("");
+    } else {
+      $("usersTableBody").innerHTML = `<tr><td colspan="4" class="muted">Admin role required to inspect user directory.</td></tr>`;
+      $("auditLogTableBody").innerHTML = `<tr><td colspan="5" class="muted">Admin role required to inspect immutable audit trail.</td></tr>`;
+    }
 
     $("teamsTableBody").innerHTML = (tData.teams || [])
       .map(
@@ -709,18 +726,6 @@ tags:
           <td><strong>${esc(t.name)}</strong><br/><code>${esc(t.slug)}</code></td>
           <td><code>${esc(t.idp_group || "—")}</code></td>
           <td>${t.member_count}</td>
-        </tr>`
-      )
-      .join("");
-
-    $("auditLogTableBody").innerHTML = (lData.entries || [])
-      .map(
-        (e) => `<tr>
-          <td class="muted">${esc(String(e.created_at).slice(0, 19))}</td>
-          <td>${esc(e.actor_email)} <span class="badge badge-neutral">${esc(e.actor_role)}</span></td>
-          <td><code>${esc(e.action)}</code></td>
-          <td>${esc(e.resource_type)} / <code>${esc(e.resource_id)}</code></td>
-          <td><code>${esc(e.instance_id || "—")}</code></td>
         </tr>`
       )
       .join("");

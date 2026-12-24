@@ -96,3 +96,157 @@ def test_sanitization_and_uuid_validation() -> None:
     with pytest.raises(SecurityError):
         validate_uuid("not-a-uuid")
     assert "&lt;script&gt;" in escape_html("<script>alert(1)</script>")
+
+
+def test_failsafe_defaults_disable_demo_mode_and_swagger(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+    from backend.core.config import Settings
+
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    monkeypatch.delenv("EPHOR_ENABLE_DOCS", raising=False)
+    cfg = Settings.from_env()
+    assert cfg.demo_mode is False
+    assert cfg.enable_docs is False
+
+    client = TestClient(create_app(Settings(demo_mode=False, database_url="sqlite:///:memory:")))
+    # Unauthenticated request must fail closed with 401
+    assert client.get("/api/me").status_code == 401
+    # Swagger docs must be disabled by default
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
+
+def test_security_headers_and_in_app_rate_limiting() -> None:
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+    from backend.core.config import Settings
+
+    cfg = Settings(
+        demo_mode=True,
+        database_url="sqlite:///:memory:",
+        bootstrap_admins=["admin@acme.example.com"],
+        webhook_secret="rate-limit-secret",
+        rate_limit_api_per_min=3,
+        rate_limit_webhook_per_min=2,
+    )
+    client = TestClient(create_app(cfg))
+
+    r1 = client.get("/api/me")
+    assert r1.status_code == 200
+    assert r1.headers["x-content-type-options"] == "nosniff"
+    assert r1.headers["x-frame-options"] == "DENY"
+    assert "script-src 'self'" in r1.headers["content-security-policy"]
+    assert r1.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+    assert client.get("/api/me").status_code == 200
+    assert client.get("/api/me").status_code == 200
+    r4 = client.get("/api/me")
+    assert r4.status_code == 429
+    assert "retry-after" in r4.headers
+
+    # Security metrics must expose rate-limited counter
+    metrics_text = client.get("/metrics").text
+    assert "ephor_rate_limited_total 1" in metrics_text
+
+
+def test_idor_rbac_secret_masking_and_input_bounds() -> None:
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+    from backend.core.config import Settings
+    from backend.core.security import MASKED_SECRET_SENTINEL
+
+    cfg = Settings(
+        demo_mode=True,
+        database_url="sqlite:///:memory:",
+        bootstrap_admins=["admin@acme.example.com"],
+        webhook_secret="sec-test-secret",
+    )
+    app = create_app(cfg)
+    client = TestClient(app)
+
+    # 1. Viewer & Editor cannot access Admin-only user directory or audit log
+    viewer_hdr = {"X-Forwarded-Email": "viewer@acme.example.com"}
+    editor_hdr = {"X-Forwarded-Email": "sre.editor@acme.example.com"}
+    admin_hdr = {"X-Forwarded-Email": "admin@acme.example.com"}
+
+    assert client.get("/api/access/users", headers=viewer_hdr).status_code == 403
+    assert client.get("/api/access/audit-log", headers=viewer_hdr).status_code == 403
+    assert client.get("/api/access/users", headers=editor_hdr).status_code == 403
+    assert client.get("/api/access/users", headers=admin_hdr).status_code == 200
+    assert client.get("/api/access/audit-log", headers=admin_hdr).status_code == 200
+
+    # 2. Webhook URLs are masked in GET /api/routes and preserved when echoed back on PUT
+    secret_url = "https://hooks.slack.com/services/T123/B456/SuperSecretTokenXYZ"
+    put_res = client.put(
+        "/api/routes/production/checkout",
+        headers=editor_hdr,
+        json={"team_name": "Checkout", "slack_webhook": secret_url, "cooldown_seconds": 300},
+    )
+    assert put_res.status_code == 200
+    assert "SuperSecretTokenXYZ" not in put_res.text
+    assert MASKED_SECRET_SENTINEL in put_res.json()["route"]["slack_webhook"]
+
+    routes_res = client.get("/api/routes?instance_id=production", headers=viewer_hdr)
+    assert routes_res.status_code == 200
+    assert "SuperSecretTokenXYZ" not in routes_res.text
+    checkout_route = next(r for r in routes_res.json()["routes"] if r["team_slug"] == "checkout")
+    assert MASKED_SECRET_SENTINEL in checkout_route["slack_webhook"]
+
+    # Echoing masked value back preserves original secret in DB
+    preserve_res = client.put(
+        "/api/routes/production/checkout",
+        headers=editor_hdr,
+        json={
+            "team_name": "Checkout Updated",
+            "slack_webhook": checkout_route["slack_webhook"],
+            "cooldown_seconds": 600,
+        },
+    )
+    assert preserve_res.status_code == 200
+    raw_row = app.state.db.fetchone(
+        "SELECT slack_webhook FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
+        ("production", "checkout"),
+    )
+    assert raw_row is not None and raw_row["slack_webhook"] == secret_url
+
+    # 3. IDOR check: Editor of 'checkout' cannot open ticket for another team's incident
+    events = client.get("/api/incidents?instance_id=production&status=firing", headers=admin_hdr).json()["incidents"]
+    other_team_event = next(e for e in events if e["team_slug"] != "checkout")
+    idor_resp = client.post(f"/api/incidents/{other_team_event['id']}/ticket", headers=editor_hdr)
+    assert idor_resp.status_code == 403
+
+    # 4. IDOR check: Editor of 'checkout' cannot open remediation PR for another team's finding
+    rem_idor = client.post(
+        "/api/audit/production/remediation-pr",
+        headers=editor_hdr,
+        json={"items": [{"id": "f1", "title": "Billing DB", "team": "billing", "category": "governance"}]},
+    )
+    assert rem_idor.status_code == 403
+
+    # 5. Business logic / input bounds checks
+    assert client.put(
+        "/api/routes/production/checkout",
+        headers=editor_hdr,
+        json={"cooldown_seconds": 9999999},
+    ).status_code == 422
+    assert client.put(
+        "/api/routes/production/checkout",
+        headers=editor_hdr,
+        json={"cooldown_seconds": 5},
+    ).status_code == 422
+    assert client.post(
+        "/api/audit/production/remediation-pr",
+        headers=admin_hdr,
+        json={"items": [{"id": str(i)} for i in range(101)]},
+    ).status_code == 422
+
+    # 6. Security counters are recorded in /metrics
+    metrics_text = client.get("/metrics").text
+    assert "ephor_rbac_denials_total" in metrics_text
+    assert "ephor_auth_failures_total" in metrics_text
+    assert "ephor_security_blocks_total" in metrics_text
+

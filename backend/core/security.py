@@ -9,14 +9,18 @@ import io
 import ipaddress
 import re
 import socket
+import threading
+import time
 import uuid
 import zipfile
+from collections import deque
 from typing import Any
 from urllib.parse import urlparse
 
 MAX_ZIP_BYTES = 10 * 1024 * 1024  # 10 MB upload limit
 MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MB anti-zip-bomb limit
 ALLOWED_ZIP_EXTENSIONS = {".yaml", ".yml", ".json", ".tf"}
+MASKED_SECRET_SENTINEL = "***REDACTED***"
 
 BLOCKED_HOSTNAMES = {
     "localhost",
@@ -243,3 +247,51 @@ def validate_zip_upload(data: bytes, max_bytes: int = MAX_ZIP_BYTES) -> list[dic
         raise SecurityError("ZIP archive contains no valid manifest files.")
 
     return extracted
+
+
+def mask_secret_url(url: str) -> str:
+    """Mask secret tokens inside webhook URLs while preserving scheme and host for UI display."""
+    cleaned = str(url or "").strip()
+    if not cleaned:
+        return ""
+    if MASKED_SECRET_SENTINEL in cleaned:
+        return cleaned
+    parsed = urlparse(cleaned)
+    if parsed.scheme and parsed.hostname:
+        port = f":{parsed.port}" if parsed.port else ""
+        return f"{parsed.scheme}://{parsed.hostname}{port}/{MASKED_SECRET_SENTINEL}"
+    return MASKED_SECRET_SENTINEL
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter for API and webhook defense-in-depth."""
+
+    def __init__(self, window_seconds: int = 60) -> None:
+        self.window_seconds = max(1, window_seconds)
+        self._lock = threading.Lock()
+        self._buckets: dict[str, deque[float]] = {}
+
+    def allow(self, key: str, limit: int) -> tuple[bool, int]:
+        """Return (allowed, retry_after_seconds). limit <= 0 disables limiting."""
+        if limit <= 0:
+            return True, 0
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            dq = self._buckets.get(key)
+            if dq is None:
+                dq = deque()
+                self._buckets[key] = dq
+            while dq and dq[0] <= cutoff:
+                dq.popleft()
+            if len(dq) >= limit:
+                retry_after = max(1, int(self.window_seconds - (now - dq[0])) + 1)
+                return False, retry_after
+            dq.append(now)
+            # Periodic cleanup of empty/stale keys if bucket map grows large
+            if len(self._buckets) > 4096:
+                stale = [k for k, v in self._buckets.items() if not v or v[-1] <= cutoff]
+                for k in stale:
+                    self._buckets.pop(k, None)
+            return True, 0
+

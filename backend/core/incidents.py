@@ -8,7 +8,23 @@ from datetime import datetime, timezone
 from typing import Any
 
 from backend.core.db import Database, dumps_json, loads_json, utcnow_iso
-from backend.core.security import SecurityError, sanitize_identifier, validate_webhook_url
+from backend.core.security import (
+    MASKED_SECRET_SENTINEL,
+    SecurityError,
+    mask_secret_url,
+    sanitize_identifier,
+    validate_webhook_url,
+)
+
+
+def _mask_route_secrets(row: dict[str, Any]) -> dict[str, Any]:
+    """Mask sensitive webhook URLs before returning route records to API callers."""
+    masked = dict(row)
+    for field in ("slack_webhook", "teams_webhook", "discord_webhook"):
+        raw = str(masked.get(field) or "").strip()
+        masked[f"has_{field.split('_')[0]}"] = bool(raw)
+        masked[field] = mask_secret_url(raw) if raw else ""
+    return masked
 
 
 def compute_route_status(route: dict[str, Any]) -> tuple[str, list[str]]:
@@ -71,17 +87,30 @@ class IncidentService:
     ) -> dict[str, Any]:
         clean_instance = sanitize_identifier(instance_id, "instance_id")
         clean_slug = sanitize_identifier(team_slug, "team_slug").lower()
+        safe_cooldown = max(30, min(int(cooldown_seconds), 86400))
 
-        # Anti-SSRF validation on all configured outbound webhook URLs
-        for field_val in (slack_webhook, teams_webhook, discord_webhook):
-            if field_val and field_val.strip():
-                validate_webhook_url(field_val.strip(), resolve_dns=False)
-
-        now = utcnow_iso()
         existing = self.db.fetchone(
-            "SELECT id FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
+            "SELECT * FROM ephor_alert_routes WHERE instance_id = %s AND team_slug = %s",
             (clean_instance, clean_slug),
         )
+
+        # Preserve existing secret webhook URLs if caller echoed back the masked sentinel
+        def _resolve_webhook(new_val: str, field_name: str) -> str:
+            cleaned = (new_val or "").strip()
+            if not cleaned:
+                return ""
+            if MASKED_SECRET_SENTINEL in cleaned:
+                if existing and str(existing.get(field_name) or "").strip():
+                    return str(existing[field_name]).strip()
+                return ""
+            validate_webhook_url(cleaned, resolve_dns=False)
+            return cleaned
+
+        final_slack = _resolve_webhook(slack_webhook, "slack_webhook")
+        final_teams = _resolve_webhook(teams_webhook, "teams_webhook")
+        final_discord = _resolve_webhook(discord_webhook, "discord_webhook")
+
+        now = utcnow_iso()
         if existing:
             route_id = existing["id"]
             self.db.execute(
@@ -94,12 +123,12 @@ class IncidentService:
                 """,
                 (
                     team_name.strip() or clean_slug,
-                    slack_webhook.strip(),
-                    teams_webhook.strip(),
+                    final_slack,
+                    final_teams,
                     telegram_chat_id.strip(),
-                    discord_webhook.strip(),
+                    final_discord,
                     ticketing_project.strip(),
-                    max(30, int(cooldown_seconds)),
+                    safe_cooldown,
                     updated_by,
                     now,
                     route_id,
@@ -120,12 +149,12 @@ class IncidentService:
                     clean_instance,
                     clean_slug,
                     team_name.strip() or clean_slug,
-                    slack_webhook.strip(),
-                    teams_webhook.strip(),
+                    final_slack,
+                    final_teams,
                     telegram_chat_id.strip(),
-                    discord_webhook.strip(),
+                    final_discord,
                     ticketing_project.strip(),
-                    max(30, int(cooldown_seconds)),
+                    safe_cooldown,
                     updated_by,
                     now,
                 ),
@@ -134,11 +163,12 @@ class IncidentService:
         row = self.db.fetchone("SELECT * FROM ephor_alert_routes WHERE id = %s", (route_id,))
         assert row is not None
         status, missing = compute_route_status(row)
-        row["status"] = status
-        row["missing_channels"] = missing
-        return row
+        masked = _mask_route_secrets(row)
+        masked["status"] = status
+        masked["missing_channels"] = missing
+        return masked
 
-    def list_routes(self, instance_id: str = "") -> list[dict[str, Any]]:
+    def list_routes(self, instance_id: str = "", mask_secrets: bool = True) -> list[dict[str, Any]]:
         if instance_id:
             rows = self.db.fetchall(
                 "SELECT * FROM ephor_alert_routes WHERE instance_id = %s ORDER BY team_name",
@@ -150,11 +180,15 @@ class IncidentService:
         result: list[dict[str, Any]] = []
         for row in rows:
             status, missing = compute_route_status(row)
-            row["status"] = status
-            row["missing_channels"] = missing
-            row["updated_at"] = str(row["updated_at"])
-            result.append(row)
+            item = _mask_route_secrets(row) if mask_secrets else dict(row)
+            item["status"] = status
+            item["missing_channels"] = missing
+            item["updated_at"] = str(item["updated_at"])
+            result.append(item)
         return result
+
+    def get_event(self, event_id: str) -> dict[str, Any] | None:
+        return self.db.fetchone("SELECT * FROM ephor_alert_events WHERE id = %s", (event_id,))
 
     def process_grafana_webhook(
         self,

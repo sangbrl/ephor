@@ -190,7 +190,8 @@ def test_all_six_provider_contracts() -> None:
         assert "summary" in out
 
 
-def test_cli_commands(tmp_path: Path) -> None:
+def test_cli_commands(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("DEMO_MODE", "true")
     pdf_out = tmp_path / "audit.pdf"
     assert cli_main(["audit", "--instance", "production", "--pdf", str(pdf_out)]) == 0
     assert pdf_out.is_file() and pdf_out.read_bytes().startswith(b"%PDF-")

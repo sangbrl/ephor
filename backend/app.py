@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import math
 import uuid
 from pathlib import Path
 from typing import Any
@@ -19,9 +21,9 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend import __version__
 from backend.core.audit_log import AuditLogService
@@ -45,6 +47,7 @@ from backend.core.renderer import (
 )
 from backend.core.security import (
     SecurityError,
+    SlidingWindowRateLimiter,
     escape_html,
     sanitize_identifier,
     validate_uuid,
@@ -63,46 +66,58 @@ from backend.providers.registry import (
     get_ticketing_provider,
 )
 
+security_logger = logging.getLogger("ephor.security")
+
 
 class ServiceManifestRequest(BaseModel):
-    instance_id: str = "production"
-    yaml_content: str = Field(..., min_length=1)
-    git_provider: str | None = None
+    instance_id: str = Field(default="production", min_length=1, max_length=128)
+    yaml_content: str = Field(..., min_length=1, max_length=200_000)
+    git_provider: str | None = Field(default=None, max_length=64)
 
 
 class AlertPackBatchRequest(BaseModel):
-    instance_id: str = "production"
-    pack_id: str
-    inventory_yaml: str = Field(..., min_length=1)
+    instance_id: str = Field(default="production", min_length=1, max_length=128)
+    pack_id: str = Field(..., min_length=1, max_length=128)
+    inventory_yaml: str = Field(..., min_length=1, max_length=200_000)
     threshold_overrides: dict[str, float] = Field(default_factory=dict)
-    git_provider: str | None = None
+    git_provider: str | None = Field(default=None, max_length=64)
+
+    @field_validator("threshold_overrides")
+    @classmethod
+    def validate_threshold_overrides(cls, value: dict[str, float]) -> dict[str, float]:
+        if len(value) > 50:
+            raise ValueError("threshold_overrides cannot contain more than 50 entries.")
+        for key, num in value.items():
+            if not math.isfinite(num):
+                raise ValueError(f"Threshold override for '{key}' must be a finite number.")
+        return value
 
 
 class RouteUpsertRequest(BaseModel):
-    team_name: str = ""
-    slack_webhook: str = ""
-    teams_webhook: str = ""
-    telegram_chat_id: str = ""
-    discord_webhook: str = ""
-    ticketing_project: str = ""
-    cooldown_seconds: int = 300
+    team_name: str = Field(default="", max_length=128)
+    slack_webhook: str = Field(default="", max_length=2048)
+    teams_webhook: str = Field(default="", max_length=2048)
+    telegram_chat_id: str = Field(default="", max_length=128)
+    discord_webhook: str = Field(default="", max_length=2048)
+    ticketing_project: str = Field(default="", max_length=128)
+    cooldown_seconds: int = Field(default=300, ge=30, le=86400)
 
 
 class RemediationPRRequest(BaseModel):
-    items: list[dict[str, Any]] = Field(..., min_length=1)
-    git_provider: str | None = None
+    items: list[dict[str, Any]] = Field(..., min_length=1, max_length=100)
+    git_provider: str | None = Field(default=None, max_length=64)
 
 
 class UserUpdateRequest(BaseModel):
-    role: str
-    teams: list[str] | None = None
+    role: str = Field(..., min_length=1, max_length=32)
+    teams: list[str] | None = Field(default=None, max_length=50)
 
 
 class TeamCreateRequest(BaseModel):
-    slug: str
-    name: str
-    idp_group: str = ""
-    grafana_team_id: str = ""
+    slug: str = Field(..., min_length=1, max_length=64)
+    name: str = Field(..., min_length=1, max_length=128)
+    idp_group: str = Field(default="", max_length=128)
+    grafana_team_id: str = Field(default="", max_length=64)
 
 
 class RuntimeMetrics:
@@ -110,6 +125,10 @@ class RuntimeMetrics:
         self.http_requests_total = 0
         self.webhooks_received_total = 0
         self.prs_opened_total = 0
+        self.auth_failures_total = 0
+        self.rbac_denials_total = 0
+        self.rate_limited_total = 0
+        self.security_blocks_total = 0
         self.last_audit_scores: dict[str, int] = {}
 
 
@@ -123,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     audit_log = AuditLogService(db)
     incidents = IncidentService(db, default_cooldown_seconds=cfg.cooldown_seconds)
     metrics = RuntimeMetrics()
+    rate_limiter = SlidingWindowRateLimiter(window_seconds=60)
 
     if cfg.demo_mode:
         seed_demo_database(db, rbac, incidents, audit_log, instances)
@@ -130,7 +150,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Ephor — Observability as Code & Governance for Grafana",
         version=__version__,
-        docs_url="/api/docs",
+        docs_url="/api/docs" if cfg.enable_docs else None,
+        openapi_url="/openapi.json" if cfg.enable_docs else None,
         redoc_url=None,
     )
 
@@ -141,16 +162,69 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.incidents = incidents
     app.state.instances = instances_by_id
     app.state.metrics = metrics
+    app.state.rate_limiter = rate_limiter
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        error_id = uuid.uuid4().hex[:12]
+        security_logger.exception(
+            "Unhandled server error [%s] on %s %s", error_id, request.method, request.url.path
+        )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Internal server error (reference: {error_id})."},
+        )
 
     @app.middleware("http")
-    async def count_requests(request: Request, call_next: Any) -> Response:
+    async def security_and_metrics_middleware(request: Request, call_next: Any) -> Response:
         metrics.http_requests_total += 1
-        return await call_next(request)
+        path = request.url.path
+        client_ip = (
+            request.headers.get("x-real-ip")
+            or (request.client.host if request.client else "unknown")
+        )
+
+        # In-app sliding-window rate limiting (defense-in-depth when run without Nginx)
+        if path.startswith("/api/webhooks/"):
+            allowed, retry_after = rate_limiter.allow(f"wh:{client_ip}", cfg.rate_limit_webhook_per_min)
+            if not allowed:
+                metrics.rate_limited_total += 1
+                security_logger.warning("Rate limit exceeded on webhook %s from %s", path, client_ip)
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Please retry later."},
+                    headers={"Retry-After": str(retry_after)},
+                )
+        elif path.startswith("/api/"):
+            allowed, retry_after = rate_limiter.allow(f"api:{client_ip}", cfg.rate_limit_api_per_min)
+            if not allowed:
+                metrics.rate_limited_total += 1
+                security_logger.warning("Rate limit exceeded on API %s from %s", path, client_ip)
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Please retry later."},
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if not path.startswith("/api/docs"):
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+                "base-uri 'self'; form-action 'self'",
+            )
+        return response
 
     def get_instance_or_404(instance_id: str) -> GrafanaInstance:
         try:
             clean_id = sanitize_identifier(instance_id, "instance_id")
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
         inst = instances_by_id.get(clean_id)
         if not inst:
@@ -158,6 +232,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return inst
 
     def get_current_user(
+        request: Request,
         x_forwarded_email: str | None = Header(default=None),
         x_forwarded_user: str | None = Header(default=None),
         x_forwarded_groups: str | None = Header(default=None),
@@ -175,19 +250,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 display_name = email.split("@")[0].replace(".", " ").title()
 
         if not email:
+            metrics.auth_failures_total += 1
+            security_logger.warning("401 Missing identity header on %s %s", request.method, request.url.path)
             raise HTTPException(
                 status_code=401,
                 detail="Missing authenticated identity header (X-Forwarded-Email).",
             )
         return rbac.resolve_user(email=email, display_name=display_name, forwarded_groups=groups)
 
-    def require_editor(user: UserContext = Depends(get_current_user)) -> UserContext:
+    def require_editor(
+        request: Request,
+        user: UserContext = Depends(get_current_user),
+    ) -> UserContext:
         if not user.is_editor:
+            metrics.rbac_denials_total += 1
+            security_logger.warning(
+                "403 RBAC denial (editor required) for %s (%s) on %s %s",
+                user.email,
+                user.role,
+                request.method,
+                request.url.path,
+            )
             raise HTTPException(status_code=403, detail="Editor or Admin role required.")
         return user
 
-    def require_admin(user: UserContext = Depends(get_current_user)) -> UserContext:
+    def require_admin(
+        request: Request,
+        user: UserContext = Depends(get_current_user),
+    ) -> UserContext:
         if not user.is_admin:
+            metrics.rbac_denials_total += 1
+            security_logger.warning(
+                "403 RBAC denial (admin required) for %s (%s) on %s %s",
+                user.email,
+                user.role,
+                request.method,
+                request.url.path,
+            )
             raise HTTPException(status_code=403, detail="Admin role required.")
         return user
 
@@ -220,6 +319,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "# HELP ephor_prs_opened_total Total GitOps Pull Requests opened by Ephor.",
             "# TYPE ephor_prs_opened_total counter",
             f"ephor_prs_opened_total {metrics.prs_opened_total}",
+            "# HELP ephor_auth_failures_total Total failed authentication attempts (401).",
+            "# TYPE ephor_auth_failures_total counter",
+            f"ephor_auth_failures_total {metrics.auth_failures_total}",
+            "# HELP ephor_rbac_denials_total Total RBAC/ownership denials (403).",
+            "# TYPE ephor_rbac_denials_total counter",
+            f"ephor_rbac_denials_total {metrics.rbac_denials_total}",
+            "# HELP ephor_rate_limited_total Total requests rejected by rate limiting (429).",
+            "# TYPE ephor_rate_limited_total counter",
+            f"ephor_rate_limited_total {metrics.rate_limited_total}",
+            "# HELP ephor_security_blocks_total Total inputs blocked by Anti-SSRF/ZIP/sanitization.",
+            "# TYPE ephor_security_blocks_total counter",
+            f"ephor_security_blocks_total {metrics.security_blocks_total}",
             "# HELP ephor_incidents_firing Current number of firing incidents.",
             "# TYPE ephor_incidents_firing gauge",
             f"ephor_incidents_firing {firing_count}",
@@ -369,6 +480,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             extracted = validate_zip_upload(raw)
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
+            security_logger.warning("400 ZIP upload blocked for %s: %s", user.email, exc)
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
         return {
             "filename": escape_html(file.filename or "upload.zip"),
@@ -476,6 +589,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             provided_token=x_ephor_webhook_token or authorization,
         )
         if not authenticated:
+            metrics.auth_failures_total += 1
+            security_logger.warning(
+                "401 Invalid webhook signature/token on instance '%s' from %s",
+                inst.id,
+                request.client.host if request.client else "unknown",
+            )
             raise HTTPException(status_code=401, detail="Invalid or missing webhook signature/token.")
 
         try:
@@ -511,7 +630,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             clean_event_id = validate_uuid(event_id)
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+
+        event = incidents.get_event(clean_event_id)
+        if not event:
+            raise HTTPException(status_code=404, detail=f"Incident event '{escape_html(clean_event_id)}' not found.")
+
+        if not user.can_manage_team(str(event.get("team_slug") or "")):
+            metrics.rbac_denials_total += 1
+            security_logger.warning(
+                "403 IDOR block: %s attempted to open ticket for team '%s' incident '%s'",
+                user.email,
+                event.get("team_slug"),
+                clean_event_id,
+            )
+            raise HTTPException(
+                status_code=403,
+                detail=f"You do not have permission to open tickets for team '{escape_html(str(event.get('team_slug') or ''))}'.",
+            )
 
         ticketing = get_ticketing_provider(provider or cfg.ticketing_provider, demo_mode=cfg.demo_mode)
         try:
@@ -523,6 +660,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=escape_html(str(exc))) from exc
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=escape_html(str(exc))) from exc
@@ -542,7 +680,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         instance_id: str = "",
         user: UserContext = Depends(get_current_user),
     ) -> dict[str, Any]:
-        routes = incidents.list_routes(instance_id=instance_id)
+        routes = incidents.list_routes(instance_id=instance_id, mask_secrets=True)
         summary = {
             "total": len(routes),
             "complete": sum(1 for r in routes if r["status"] == "Complete"),
@@ -561,6 +699,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inst = get_instance_or_404(instance_id)
         clean_slug = sanitize_identifier(team_slug, "team_slug").lower()
         if not user.can_manage_team(clean_slug):
+            metrics.rbac_denials_total += 1
+            security_logger.warning(
+                "403 Route edit denied: %s attempted to edit team '%s' route",
+                user.email,
+                clean_slug,
+            )
             raise HTTPException(
                 status_code=403,
                 detail=f"You do not have permission to edit route for team '{escape_html(clean_slug)}'.",
@@ -579,6 +723,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 updated_by=user.email,
             )
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
+            security_logger.warning(
+                "400 Security block on route update for '%s/%s' by %s: %s",
+                inst.id,
+                clean_slug,
+                user.email,
+                exc,
+            )
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
 
         audit_log.record(
@@ -751,6 +903,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: UserContext = Depends(require_editor),
     ) -> dict[str, Any]:
         inst = get_instance_or_404(instance_id)
+        if not user.is_admin:
+            if not user.teams:
+                metrics.rbac_denials_total += 1
+                security_logger.warning(
+                    "403 Remediation PR denied: %s has no assigned teams",
+                    user.email,
+                )
+                raise HTTPException(
+                    status_code=403,
+                    detail="Editor must belong to at least one team to open remediation PRs.",
+                )
+            for item in req.items:
+                item_team = str(item.get("team") or "").strip().lower()
+                if item_team and not user.can_manage_team(item_team):
+                    metrics.rbac_denials_total += 1
+                    security_logger.warning(
+                        "403 Remediation PR IDOR block: %s attempted to remediate team '%s'",
+                        user.email,
+                        item_team,
+                    )
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"You do not have permission to remediate findings for team '{escape_html(item_team)}'.",
+                    )
+
         remediation = render_remediation_manifest(inst.id, req.items, user.email)
         git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
         branch = f"ephor/remediation/{inst.id}-{uuid.uuid4().hex[:6]}"
@@ -782,7 +959,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Tab 5: Access, RBAC, Team Sync & Immutable Audit Trail
     # ------------------------------------------------------------------
     @app.get("/api/access/users")
-    def api_access_users(user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
+    def api_access_users(admin: UserContext = Depends(require_admin)) -> dict[str, Any]:
         return {"users": rbac.list_users()}
 
     @app.put("/api/access/users/{user_id}")
@@ -797,6 +974,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if req.teams is not None:
                 updated["teams"] = rbac.set_user_teams(clean_uid, req.teams)
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=escape_html(str(exc))) from exc
@@ -828,6 +1006,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 grafana_team_id=req.grafana_team_id,
             )
         except SecurityError as exc:
+            metrics.security_blocks_total += 1
             raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
 
         audit_log.record(
@@ -844,7 +1023,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def api_access_audit_log(
         limit: int = 100,
         instance_id: str = "",
-        user: UserContext = Depends(get_current_user),
+        admin: UserContext = Depends(require_admin),
     ) -> dict[str, Any]:
         return {"entries": audit_log.list_entries(limit=limit, instance_id=instance_id)}
 

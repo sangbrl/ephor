@@ -232,11 +232,11 @@ class Database:
                 "ok": ok,
                 "engine": "postgresql" if self.is_postgres else "sqlite",
             }
-        except Exception as exc:  # pragma: no cover
+        except Exception:  # pragma: no cover
             return {
                 "ok": False,
                 "engine": "postgresql" if self.is_postgres else "sqlite",
-                "error": str(exc),
+                "error": "database_unavailable",
             }
 
     def close(self) -> None:

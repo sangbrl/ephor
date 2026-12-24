@@ -57,7 +57,7 @@ class GrafanaInstance:
 
 @dataclass
 class Settings:
-    demo_mode: bool = True
+    demo_mode: bool = False
     database_url: str = ""
     bootstrap_admins: list[str] = field(default_factory=list)
     webhook_secret: str = ""
@@ -70,12 +70,17 @@ class Settings:
     ai_provider: str = "disabled"
     ai_model: str = ""
     log_level: str = "INFO"
+    enable_docs: bool = False
+    rate_limit_api_per_min: int = 120
+    rate_limit_webhook_per_min: int = 30
 
     @classmethod
     def from_env(cls) -> Settings:
-        demo_raw = os.getenv("DEMO_MODE", "true").strip().lower()
+        demo_raw = os.getenv("DEMO_MODE", "false").strip().lower()
         demo_mode = demo_raw in {"1", "true", "yes", "on"}
-        admins_raw = os.getenv("EPHOR_BOOTSTRAP_ADMINS", "admin@acme.example.com")
+        docs_raw = os.getenv("EPHOR_ENABLE_DOCS", "true" if demo_mode else "false").strip().lower()
+        enable_docs = docs_raw in {"1", "true", "yes", "on"}
+        admins_raw = os.getenv("EPHOR_BOOTSTRAP_ADMINS", "admin@acme.example.com" if demo_mode else "")
         bootstrap_admins = [a.strip().lower() for a in admins_raw.split(",") if a.strip()]
         return cls(
             demo_mode=demo_mode,
@@ -83,7 +88,7 @@ class Settings:
             bootstrap_admins=bootstrap_admins,
             webhook_secret=os.getenv("EPHOR_WEBHOOK_SECRET", "ephor-demo-webhook-secret" if demo_mode else "").strip(),
             instances_file=os.getenv("EPHOR_INSTANCES_FILE", "").strip(),
-            cooldown_seconds=int(os.getenv("EPHOR_COOLDOWN_SECONDS", "300")),
+            cooldown_seconds=max(30, min(int(os.getenv("EPHOR_COOLDOWN_SECONDS", "300")), 86400)),
             git_provider=os.getenv("EPHOR_GIT_PROVIDER", "github").strip().lower(),
             notify_provider=os.getenv("EPHOR_NOTIFY_PROVIDER", "slack").strip().lower(),
             ticketing_provider=os.getenv("EPHOR_TICKETING_PROVIDER", "github_issues").strip().lower(),
@@ -91,6 +96,9 @@ class Settings:
             ai_provider=os.getenv("EPHOR_AI_PROVIDER", "disabled").strip().lower(),
             ai_model=os.getenv("EPHOR_AI_MODEL", "").strip(),
             log_level=os.getenv("EPHOR_LOG_LEVEL", "INFO").strip().upper(),
+            enable_docs=enable_docs,
+            rate_limit_api_per_min=max(0, int(os.getenv("EPHOR_RATE_LIMIT_API_PER_MIN", "120"))),
+            rate_limit_webhook_per_min=max(0, int(os.getenv("EPHOR_RATE_LIMIT_WEBHOOK_PER_MIN", "30"))),
         )
 
 
