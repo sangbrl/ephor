@@ -1,5 +1,5 @@
 # Stage 1: Frontend assets (100% local/offline, zero external CDN)
-FROM node:22-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 WORKDIR /build/frontend
 COPY frontend/ ./
 # Keep precompiled offline app.min.css; optionally run Tailwind build if node_modules provided
