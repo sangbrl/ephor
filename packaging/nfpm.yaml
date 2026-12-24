@@ -1,7 +1,7 @@
 name: ephor
 arch: amd64
 platform: linux
-version: "${EPHOR_VERSION:-0.1.0-dev}"
+version: "${EPHOR_VERSION:-0.1.0-alpha.1}"
 section: admin
 priority: optional
 maintainer: "Ephor Contributors <maintainers@ephor.dev>"
