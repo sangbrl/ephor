@@ -1,6 +1,6 @@
 {
   "name": "ephor-frontend",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": true,
   "description": "Ephor UI \u2014 100% Local/Offline SPA (Zero External CDN)",
   "scripts": {

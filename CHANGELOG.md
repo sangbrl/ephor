@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-23
+
+### Fixed
+- **CI & Release Pipeline:** Pinned `aquasecurity/trivy-action@v0.36.0` in `ci.yml` and added `$(go env GOPATH)/bin` to `GITHUB_PATH` in `release.yml` so `nfpm` builds `.deb` and `.rpm` packages cleanly.
+
 ## [0.1.0-alpha.1] - 2026-12-23
 
 ### Added
