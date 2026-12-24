@@ -195,8 +195,12 @@ class IncidentService:
         instance_id: str,
         payload: dict[str, Any],
         notifier: Any | None = None,
+        notifier_factory: Any | None = None,
     ) -> dict[str, Any]:
         """Process Grafana Unified Alerting webhook payload with deduplication and anti-storm cooldown."""
+        import logging
+
+        notify_logger = logging.getLogger("ephor.incidents")
         alerts = payload.get("alerts")
         if not isinstance(alerts, list) or not alerts:
             alerts = [payload]
@@ -204,6 +208,7 @@ class IncidentService:
         processed: list[dict[str, Any]] = []
         suppressed = 0
         notified = 0
+        delivery_errors: list[dict[str, str]] = []
 
         for item in alerts:
             labels = dict(item.get("labels") or {})
@@ -291,16 +296,19 @@ class IncidentService:
                 action = "updated"
             else:
                 event_id = str(uuid.uuid4())
-                channels_sent: list[str] = []
+                channel_targets: list[tuple[str, str]] = []
                 if route:
-                    if route.get("slack_webhook"):
-                        channels_sent.append("slack")
-                    if route.get("teams_webhook"):
-                        channels_sent.append("teams")
-                    if route.get("telegram_chat_id"):
-                        channels_sent.append("telegram")
-                    if route.get("discord_webhook"):
-                        channels_sent.append("discord")
+                    for ch_name, col_name in (
+                        ("slack", "slack_webhook"),
+                        ("teams", "teams_webhook"),
+                        ("telegram", "telegram_chat_id"),
+                        ("discord", "discord_webhook"),
+                    ):
+                        target_val = str(route.get(col_name) or "").strip()
+                        if target_val:
+                            channel_targets.append((ch_name, target_val))
+
+                channels_sent = [ch for ch, _ in channel_targets]
 
                 self.db.execute(
                     """
@@ -330,13 +338,30 @@ class IncidentService:
                         now_iso if status == "resolved" else None,
                     ),
                 )
-                if notifier and channels_sent:
-                    notifier.send(
-                        title=f"[{severity.upper()}] {alert_name}",
-                        message=summary,
-                        metadata={"instance_id": instance_id, "team": team_slug, "fingerprint": fingerprint},
-                    )
-                    notified += 1
+
+                notif_title = f"[{severity.upper()}] {alert_name}"
+                notif_meta = {"instance_id": instance_id, "team": team_slug, "fingerprint": fingerprint}
+                if notifier_factory and channel_targets:
+                    for ch_name, target_val in channel_targets:
+                        try:
+                            ch_provider = notifier_factory(ch_name, target_val)
+                            ch_provider.send(title=notif_title, message=summary, metadata=notif_meta)
+                            notified += 1
+                        except Exception as exc:
+                            notify_logger.warning(
+                                "Notification delivery failed on channel '%s' for team '%s': %s",
+                                ch_name,
+                                team_slug,
+                                exc,
+                            )
+                            delivery_errors.append({"channel": ch_name, "team": team_slug, "error": type(exc).__name__})
+                elif notifier and channels_sent:
+                    try:
+                        notifier.send(title=notif_title, message=summary, metadata=notif_meta)
+                        notified += 1
+                    except Exception as exc:
+                        notify_logger.warning("Notification delivery failed for team '%s': %s", team_slug, exc)
+                        delivery_errors.append({"channel": "default", "team": team_slug, "error": type(exc).__name__})
                 action = "created"
 
             processed.append({"id": event_id, "fingerprint": fingerprint, "action": action})
@@ -346,6 +371,7 @@ class IncidentService:
             "processed_count": len(processed),
             "suppressed_count": suppressed,
             "notified_count": notified,
+            "delivery_errors": delivery_errors,
             "events": processed,
         }
 

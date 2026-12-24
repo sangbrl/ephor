@@ -603,8 +603,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Webhook payload must be valid JSON.") from exc
 
         metrics.webhooks_received_total += 1
-        notifier = get_notify_provider(cfg.notify_provider, demo_mode=cfg.demo_mode)
-        background_tasks.add_task(incidents.process_grafana_webhook, inst.id, payload, notifier)
+        background_tasks.add_task(
+            incidents.process_grafana_webhook,
+            inst.id,
+            payload,
+            None,
+            lambda channel, target: get_notify_provider(channel, target=target, demo_mode=cfg.demo_mode),
+        )
         return {
             "accepted": True,
             "status": "queued",
