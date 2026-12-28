@@ -60,7 +60,7 @@
 }
 
 html.dark {
-  /* Dark Mode Tokens (Apple Obsidian Liquid Glass — Zero Neon Clutter) */
+  /* Dark Mode Tokens (Obsidian Liquid Glass — Zero Neon Clutter) */
   --bg: #070b13;
   --glass-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.072) 0%, rgba(255, 255, 255, 0.026) 100%);
   --glass-bg-hover: linear-gradient(165deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.04) 100%);
@@ -437,7 +437,7 @@ td {
 tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: var(--surface-alt); }
 
-/* Apple-Style Segmented Control Bars (Primary Modules & Sub-Modes) */
+/* Industry-Standard Segmented Control Bars (Primary Modules & Sub-Modes) */
 .tabs-bar {
   display: inline-flex;
   gap: 3px;
