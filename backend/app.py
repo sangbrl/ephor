@@ -38,6 +38,13 @@ from backend.core.db import Database
 from backend.core.drift import compute_drift
 from backend.core.grafana_client import GrafanaClient
 from backend.core.incidents import IncidentService
+from backend.core.onboarding import (
+    discover_cloud_recommendations,
+    generate_csv_template,
+    generate_yaml_template,
+    parse_standardized_document,
+    render_batch_onboarding,
+)
 from backend.core.packs import get_alert_pack, list_alert_packs
 from backend.core.rbac import RBACService, UserContext
 from backend.core.renderer import (
@@ -72,6 +79,12 @@ security_logger = logging.getLogger("ephor.security")
 class ServiceManifestRequest(BaseModel):
     instance_id: str = Field(default="production", min_length=1, max_length=128)
     yaml_content: str = Field(..., min_length=1, max_length=200_000)
+    git_provider: str | None = Field(default=None, max_length=64)
+
+
+class BatchOnboardingRequest(BaseModel):
+    instance_id: str = Field(default="production", min_length=1, max_length=128)
+    resources: list[dict[str, Any]] = Field(..., min_length=1, max_length=50)
     git_provider: str | None = Field(default=None, max_length=64)
 
 
@@ -488,6 +501,139 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "files_count": len(extracted),
             "files": [{"filename": f["filename"], "size": f["size"]} for f in extracted],
         }
+
+    @app.get("/api/onboarding/template/{fmt}")
+    def api_onboarding_download_template(
+        fmt: str,
+        user: UserContext = Depends(get_current_user),
+    ) -> Response:
+        clean_fmt = fmt.strip().lower()
+        if clean_fmt == "csv":
+            return Response(
+                content=generate_csv_template().encode("utf-8"),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="ephor-resources-template.csv"'},
+            )
+        if clean_fmt in {"yaml", "yml"}:
+            return Response(
+                content=generate_yaml_template().encode("utf-8"),
+                media_type="application/x-yaml; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="ephor-resources-template.yaml"'},
+            )
+        raise HTTPException(status_code=400, detail="Unsupported template format. Use 'csv' or 'yaml'.")
+
+    @app.post("/api/onboarding/import")
+    async def api_onboarding_import_doc(
+        file: UploadFile = File(...),
+        default_team: str = "platform-sre",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        raw = await file.read()
+        try:
+            clean_team = sanitize_identifier(default_team or "platform-sre", "default_team").lower()
+            parsed = parse_standardized_document(file.filename or "upload.yaml", raw, default_team=clean_team)
+        except SecurityError as exc:
+            metrics.security_blocks_total += 1
+            security_logger.warning("400 Document import blocked for %s: %s", user.email, exc)
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+        except (ValueError, yaml.YAMLError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail=f"Failed to parse document: {escape_html(str(exc))}") from exc
+        return parsed
+
+    @app.get("/api/onboarding/discover/{instance_id}")
+    def api_onboarding_discover(
+        instance_id: str,
+        provider: str = "all",
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(instance_id)
+        providers = get_cloud_providers(demo_mode=cfg.demo_mode)
+        if provider != "all" and provider in providers:
+            selected = {provider: providers[provider]}
+        else:
+            selected = providers
+        cloud_results = {name: p.audit(scope=inst.id) for name, p in selected.items()}
+        discovery = discover_cloud_recommendations(cloud_results)
+        return {
+            "instance_id": inst.id,
+            "provider_filter": provider,
+            "demo_mode": cfg.demo_mode,
+            **discovery,
+        }
+
+    @app.post("/api/onboarding/batch/render")
+    def api_onboarding_batch_render(
+        req: BatchOnboardingRequest,
+        user: UserContext = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        try:
+            return render_batch_onboarding(req.resources, inst)
+        except SecurityError as exc:
+            metrics.security_blocks_total += 1
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+
+    @app.post("/api/onboarding/batch/pr")
+    def api_onboarding_batch_pr(
+        req: BatchOnboardingRequest,
+        user: UserContext = Depends(require_editor),
+    ) -> dict[str, Any]:
+        inst = get_instance_or_404(req.instance_id)
+        try:
+            rendered = render_batch_onboarding(req.resources, inst)
+        except SecurityError as exc:
+            metrics.security_blocks_total += 1
+            raise HTTPException(status_code=400, detail=escape_html(str(exc))) from exc
+
+        if not rendered["valid"]:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Blocking lint errors in batch onboarding.", "lint_errors": rendered["lint_errors"]},
+            )
+
+        teams = sorted({s["team"] for s in rendered["summaries"]})
+        for team in teams:
+            try:
+                rbac.check_git_ownership(user, team)
+            except PermissionError as exc:
+                metrics.rbac_denials_total += 1
+                security_logger.warning("403 Batch PR ownership denied for %s on team '%s'", user.email, team)
+                raise HTTPException(status_code=403, detail=escape_html(str(exc))) from exc
+
+        git = get_git_provider(req.git_provider or cfg.git_provider, demo_mode=cfg.demo_mode)
+        branch_team = teams[0] if len(teams) == 1 else "multi-team"
+        branch = f"ephor/onboard/{branch_team}-{uuid.uuid4().hex[:6]}"
+        pr = git.create_pull_request(
+            repo=inst.git_repo,
+            base_branch=inst.git_branch,
+            branch_name=branch,
+            title=f"feat(oac): onboard {rendered['resources_count']} resources ({inst.environment})",
+            description=(
+                f"Automated Multi-Resource Observability Onboarding by Ephor.\n"
+                f"- Instance: `{inst.id}` ({inst.environment})\n"
+                f"- Resources: {rendered['resources_count']} ({rendered['dashboards_count']} dashboards, {rendered['rules_count']} alert rules)\n"
+                f"- Teams: {', '.join(f'`{t}`' for t in teams)}\n"
+                f"- Alerts Auto-Paused: `{rendered['alerts_paused_by_env']}`"
+            ),
+            files=rendered["files"],
+        )
+        metrics.prs_opened_total += 1
+        audit_log.record(
+            actor_email=user.email,
+            actor_role=user.role,
+            action="onboarding.batch_pr_opened",
+            resource_type="pull_request",
+            resource_id=f"PR#{pr.pr_number}",
+            instance_id=inst.id,
+            details={
+                "resources_count": rendered["resources_count"],
+                "dashboards_count": rendered["dashboards_count"],
+                "rules_count": rendered["rules_count"],
+                "teams": teams,
+                "pr_url": pr.pr_url,
+            },
+        )
+        return {"pull_request": pr.to_dict(), "batch": rendered}
 
     # ------------------------------------------------------------------
     # Tab 2: Alert Packs & Bulk Provisioning
