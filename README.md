@@ -63,6 +63,6 @@ ephor apply service.yaml --instance production --out ./rendered
 ## Contributors & Credits
 
 - **[@sangbrl](https://github.com/sangbrl)** — Creator & Maintainer.
-- **[@Ericode11](https://github.com/Ericode11)** — Founding Idea Contributor: conceived the initial idea of an interface capable of triggering alert creation via the Grafana API, which sparked the evolution into Ephor.
+- **[@Ericode11](https://github.com/Ericode11)** — Co-Creator & Founding Idea Contributor: conceived the initial idea of an interface capable of triggering alert creation via the Grafana API, which sparked the evolution into Ephor.
 
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list.
