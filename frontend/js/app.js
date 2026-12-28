@@ -778,8 +778,10 @@ tags:
           <td><strong>${esc(r.service)}</strong><br/><span class="muted">${esc(r.provider.toUpperCase())} &bull; ${esc(r.datasource)}</span></td>
           <td><code>${esc(r.team)}</code></td>
           <td>
-            ${r.include_dashboard ? `<span class="badge badge-info">Dash: ${esc(r.template_id)}</span>` : ""}
-            ${r.include_alerts ? `<span class="badge badge-warn">Alerts: ${esc(r.pack_id || "default")}</span>` : ""}
+            <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+              ${r.include_dashboard ? `<span class="badge badge-info">Dash: ${esc(r.template_id)}</span>` : ""}
+              ${r.include_alerts ? `<span class="badge badge-warn">Alerts: ${esc(r.pack_id || "default")}</span>` : ""}
+            </div>
           </td>
           <td><span class="badge badge-neutral">${esc(r.source || "manual")}</span></td>
           <td><button class="btn btn-sm btn-remove-queue" data-idx="${idx}">&times;</button></td>

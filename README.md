@@ -48,6 +48,7 @@ ephor apply service.yaml --instance production --out ./rendered
 ## Documentation & Packaging
 
 - **Production Installation Guide (`DEMO_MODE=false`):** [docs/INSTALL.md](docs/INSTALL.md)
+- **UI/UX Design System & Guidelines:** [docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)
 - **Networking, Firewall Matrix & Sizing:** [docs/NETWORKING.md](docs/NETWORKING.md)
 - **Versioning & Release Policy:** [docs/VERSIONING.md](docs/VERSIONING.md) | [CHANGELOG.md](CHANGELOG.md)
 - **Contributing & Custom Adapters:** [CONTRIBUTING.md](CONTRIBUTING.md)
