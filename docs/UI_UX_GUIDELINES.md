@@ -8,7 +8,7 @@ Every new feature, tab, modal, or visual change **must** adhere to these guideli
 
 ## 1. Core Pillars
 
-1. **Modernity:** Refined *Liquid Glass* aesthetic inspired by Apple macOS/visionOS and Linear/Vercel engineering tools — never flat unstyled boxes, never noisy cyberpunk neon.
+1. **Modernity:** Refined, industry-standard *Liquid Glass* aesthetic crafted for modern engineering platforms — never flat unstyled boxes, never noisy neon clutter.
 2. **Elegance:** *Less, but better.* Every border, shadow, and highlight must earn its place. Reserve bright color strictly for primary calls-to-action and semantic states.
 3. **Cohesion:** Identical geometry, spacing, elevation, and typographic rhythm across every tab, table, button, input, and code block.
 
@@ -63,7 +63,7 @@ Glassmorphism only works when **translucent surfaces sit over a subtle, organic 
 Never put competing bright blue buttons across multiple navigation tiers. Ephor enforces a strict **3-tier visual hierarchy**:
 
 1. **Topbar (`.topbar`):** Frosted glass bar with a clean `1px` hairline bottom border (**no thick colored bottom stripe**). Active nav links use a neutral elevated glass blade inside a recessed track.
-2. **Primary Module Tabs (`.nav-tabs` / `.tabs-bar`):** Apple-style segmented control — inactive items are muted text; the active module is a neutral elevated frosted blade (`--track-active`) with crisp text.
+2. **Primary Module Tabs (`.nav-tabs` / `.tabs-bar`):** Industry-standard segmented control — inactive items are muted text; the active module is a neutral elevated frosted blade (`--track-active`) with crisp text.
 3. **Sub-Mode Bar (`.subtab-bar` / `.subtabs-bar`):** Compact secondary track; active sub-mode uses a subtle tonal tint (`--primary-soft`) instead of a solid saturated fill.
 4. **Primary Action Button (`.btn-primary`):** The **only** element in a card/section with a solid sapphire gradient (`#3b82f6` → `#2563eb`). Secondary actions (`.btn`) must use translucent glass surfaces.
 
