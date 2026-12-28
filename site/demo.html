@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ephor — Live Interactive UI Demo (EN / PT-BR)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./assets/style.css?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/style.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -23,12 +26,12 @@
       <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates Preview" data-pt="Preview Templates Grafana">Grafana Templates Preview</a>
     </nav>
     <div class="controls">
-      <select id="instSel" class="field" style="width:auto; padding:4px 8px; font-size:12px;">
+      <select id="instSel" class="field" style="width:auto; min-height:32px; padding:4px 10px; font-size:12px;">
         <option value="production">Production</option>
         <option value="staging">Staging (auto-pause)</option>
         <option value="shared-infra">Shared Infra</option>
       </select>
-      <select id="roleSel" class="field" style="width:auto; padding:4px 8px; font-size:12px;">
+      <select id="roleSel" class="field" style="width:auto; min-height:32px; padding:4px 10px; font-size:12px;">
         <option value="Admin">Role: Admin</option>
         <option value="Editor">Role: Editor</option>
         <option value="Viewer">Role: Viewer (read-only)</option>
@@ -50,11 +53,13 @@
 
     <!-- TAB 1: 3-MODE ONBOARDING + ADVANCED YAML -->
     <section id="tab-services" class="demo-panel">
-      <div class="tabs-bar" style="margin-bottom:14px;">
-        <button class="tab-pill active" data-onboard-mode="builder" data-en="1. Visual Resource Builder" data-pt="1. Construtor Visual">1. Visual Resource Builder</button>
-        <button class="tab-pill" data-onboard-mode="import" data-en="2. Import Standardized Doc (CSV / YAML / TF)" data-pt="2. Importar Doc Padronizado (CSV / YAML / TF)">2. Import Standardized Doc (CSV / YAML / TF)</button>
-        <button class="tab-pill" data-onboard-mode="discover" data-en="3. Cloud Discovery (Auto-Suggest PR)" data-pt="3. Cloud Discovery (Sugerir PR)">3. Cloud Discovery (Auto-Suggest PR)</button>
-        <button class="tab-pill" data-onboard-mode="yaml" data-en="4. Advanced YAML Editor" data-pt="4. Editor YAML Avançado">4. Advanced YAML Editor</button>
+      <div>
+        <div class="subtabs-bar">
+          <button class="tab-pill active" data-onboard-mode="builder" data-en="Visual Resource Builder" data-pt="Construtor Visual">Visual Resource Builder</button>
+          <button class="tab-pill" data-onboard-mode="import" data-en="Import Doc (CSV / YAML / TF)" data-pt="Importar Doc (CSV / YAML / TF)">Import Doc (CSV / YAML / TF)</button>
+          <button class="tab-pill" data-onboard-mode="discover" data-en="Cloud Discovery" data-pt="Cloud Discovery">Cloud Discovery</button>
+          <button class="tab-pill" data-onboard-mode="yaml" data-en="Advanced YAML" data-pt="YAML Avançado">Advanced YAML</button>
+        </div>
       </div>
 
       <!-- MODE 1: VISUAL RESOURCE BUILDER -->
@@ -555,8 +560,10 @@ location / {
         <td><strong>${r.service}</strong><br/><span class="muted">${r.provider.toUpperCase()} &bull; ${r.datasource}</span></td>
         <td><code>${r.team}</code></td>
         <td>
-          ${r.include_dashboard ? `<span class="badge badge-primary">Dash: ${r.template_id}</span>` : ""}
-          ${r.include_alerts ? `<span class="badge badge-warn">Pack: ${r.pack_id || "default"}</span>` : ""}
+          <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+            ${r.include_dashboard ? `<span class="badge badge-primary">Dash: ${r.template_id}</span>` : ""}
+            ${r.include_alerts ? `<span class="badge badge-warn">Pack: ${r.pack_id || "default"}</span>` : ""}
+          </div>
         </td>
         <td><span class="badge badge-neutral">${r.source}</span></td>
         <td><button class="btn btn-sm q-rm" data-i="${i}">&times;</button></td>
