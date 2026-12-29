@@ -1,0 +1,180 @@
+# ==============================================================================
+# Ephor Unified Configuration File (ephor.conf)
+# Copy to ./ephor.conf or /etc/ephor/ephor.conf (chmod 600, owned by ephor:ephor)
+#
+# Precedence: Explicit OS environment variables > ephor.conf > fail-safe defaults.
+# Supports KEY=VALUE pairs, # comments, and optional [section] headers.
+# ==============================================================================
+
+[core]
+# Fail-closed by default. Set to true ONLY for local evaluation with synthetic data.
+DEMO_MODE=false
+
+# PostgreSQL connection string (leave empty only for in-memory SQLite in dev/tests)
+DATABASE_URL=postgresql://ephor:CHANGE_ME_STRONG_PASSWORD@127.0.0.1:5432/ephor
+
+# Path to multi-instance Grafana catalog (URLs, branding, git repos, required tags)
+EPHOR_INSTANCES_FILE=/etc/ephor/instances.yaml
+
+# Comma-separated initial Admin emails (matched against OIDC X-Forwarded-Email)
+EPHOR_BOOTSTRAP_ADMINS=sre-admin@company.com
+
+# Strong random secret for Grafana -> Ephor HMAC-SHA256 webhooks (openssl rand -hex 32)
+EPHOR_WEBHOOK_SECRET=REPLACE_WITH_64_HEX_SECRET
+
+# Default Anti-Alert-Storm cooldown in seconds (30..86400)
+EPHOR_COOLDOWN_SECONDS=300
+
+# Keep Swagger UI (/api/docs) disabled in production unless explicitly required
+EPHOR_ENABLE_DOCS=false
+
+# In-app sliding-window rate limits per client IP (defense-in-depth; 0 = disabled)
+EPHOR_RATE_LIMIT_API_PER_MIN=120
+EPHOR_RATE_LIMIT_WEBHOOK_PER_MIN=30
+
+# Logging level: DEBUG | INFO | WARNING | ERROR
+EPHOR_LOG_LEVEL=INFO
+
+
+# ==============================================================================
+# [grafana] — Read-Only Service Account Tokens referenced by instances.yaml
+# ==============================================================================
+[grafana]
+GRAFANA_API_TOKEN=glsa_REPLACE_WITH_READONLY_TOKEN
+# GRAFANA_STAGING_TOKEN=glsa_REPLACE_WITH_STAGING_TOKEN
+
+
+# ==============================================================================
+# [sso] — OIDC / OAuth2 Proxy (Provider-Agnostic: uncomment ONE provider block)
+# Used by /etc/systemd/system/oauth2-proxy.service (or Docker/Helm sidecar).
+# Redirect URI to register in your IdP: https://ephor.company.com/oauth2/callback
+# ==============================================================================
+[sso]
+# Generate with: python3 -c "import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+OAUTH2_PROXY_COOKIE_SECRET=REPLACE_WITH_32_BYTE_BASE64_SECRET
+OAUTH2_PROXY_COOKIE_SECURE=true
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_EMAIL_DOMAINS=*
+
+# --- Option A: Microsoft Entra ID (Azure AD) ---
+# OAUTH2_PROXY_PROVIDER=oidc
+# OAUTH2_PROXY_OIDC_ISSUER_URL=https://login.microsoftonline.com/<TENANT_ID>/v2.0
+# OAUTH2_PROXY_CLIENT_ID=<AZURE_APP_CLIENT_ID>
+# OAUTH2_PROXY_CLIENT_SECRET=<AZURE_APP_CLIENT_SECRET>
+# OAUTH2_PROXY_OIDC_GROUPS_CLAIM=groups
+
+# --- Option B: Google Workspace / Cloud Identity ---
+# OAUTH2_PROXY_PROVIDER=google
+# OAUTH2_PROXY_CLIENT_ID=<GOOGLE_CLIENT_ID>.apps.googleusercontent.com
+# OAUTH2_PROXY_CLIENT_SECRET=<GOOGLE_CLIENT_SECRET>
+# OAUTH2_PROXY_EMAIL_DOMAINS=company.com
+
+# --- Option C: Okta ---
+# OAUTH2_PROXY_PROVIDER=oidc
+# OAUTH2_PROXY_OIDC_ISSUER_URL=https://<YOUR_DOMAIN>.okta.com/oauth2/default
+# OAUTH2_PROXY_CLIENT_ID=<OKTA_CLIENT_ID>
+# OAUTH2_PROXY_CLIENT_SECRET=<OKTA_CLIENT_SECRET>
+# OAUTH2_PROXY_OIDC_GROUPS_CLAIM=groups
+
+# --- Option D: Keycloak ---
+# OAUTH2_PROXY_PROVIDER=keycloak-oidc
+# OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.company.com/realms/<REALM>
+# OAUTH2_PROXY_CLIENT_ID=ephor
+# OAUTH2_PROXY_CLIENT_SECRET=<KEYCLOAK_CLIENT_SECRET>
+
+# --- Option E: GitHub / GitHub Enterprise ---
+# OAUTH2_PROXY_PROVIDER=github
+# OAUTH2_PROXY_CLIENT_ID=<GITHUB_OAUTH_CLIENT_ID>
+# OAUTH2_PROXY_CLIENT_SECRET=<GITHUB_OAUTH_CLIENT_SECRET>
+# OAUTH2_PROXY_GITHUB_ORG=<YOUR_GITHUB_ORG>
+
+# --- Option F: GitLab ---
+# OAUTH2_PROXY_PROVIDER=gitlab
+# OAUTH2_PROXY_CLIENT_ID=<GITLAB_APP_ID>
+# OAUTH2_PROXY_CLIENT_SECRET=<GITLAB_APP_SECRET>
+# OAUTH2_PROXY_GITLAB_GROUP=<YOUR_GITLAB_GROUP>
+
+# --- Option G: Generic OIDC 1.0 (Auth0, Authentik, AWS Cognito, JumpCloud) ---
+# OAUTH2_PROXY_PROVIDER=oidc
+# OAUTH2_PROXY_OIDC_ISSUER_URL=https://idp.company.com/
+# OAUTH2_PROXY_CLIENT_ID=<OIDC_CLIENT_ID>
+# OAUTH2_PROXY_CLIENT_SECRET=<OIDC_CLIENT_SECRET>
+# OAUTH2_PROXY_OIDC_GROUPS_CLAIM=groups
+
+
+# ==============================================================================
+# [git] — Automated GitOps Pull Requests (github | gitlab | azdo | bitbucket)
+# ==============================================================================
+[git]
+EPHOR_GIT_PROVIDER=github
+# GITHUB_TOKEN=ghp_REPLACE_WITH_REPO_SCOPED_TOKEN
+# GITLAB_TOKEN=glpat-REPLACE
+# GITLAB_URL=https://gitlab.com
+# AZDO_ORG=my-org
+# AZDO_PROJECT=observability
+# AZDO_PAT=REPLACE
+# BITBUCKET_TOKEN=REPLACE
+# BITBUCKET_USERNAME=optional-for-app-passwords
+
+
+# ==============================================================================
+# [notifications] — Incident Dispatch (slack | teams | telegram | discord)
+# Per-team Slack/Teams/Discord webhooks are configured in Incident Center UI.
+# ==============================================================================
+[notifications]
+EPHOR_NOTIFY_PROVIDER=slack
+# TELEGRAM_BOT_TOKEN=123456:ABC-DEF
+
+
+# ==============================================================================
+# [ticketing] — 1-Click Incident Ticketing (github_issues | jira | azdo_boards | servicenow)
+# ==============================================================================
+[ticketing]
+EPHOR_TICKETING_PROVIDER=github_issues
+# GITHUB_REPO=org/observability-incidents
+# JIRA_URL=https://company.atlassian.net
+# JIRA_EMAIL=sre-bot@company.com
+# JIRA_API_TOKEN=REPLACE
+# SERVICENOW_URL=https://company.service-now.com
+# SERVICENOW_TOKEN=REPLACE
+
+
+# ==============================================================================
+# [secrets] — Secret Backend (env | vault | aws_sm | azure_kv | gcp_sm)
+# ==============================================================================
+[secrets]
+EPHOR_SECRET_PROVIDER=env
+# VAULT_ADDR=https://vault.company.com
+# VAULT_TOKEN=hvs.REPLACE
+# VAULT_MOUNT=secret
+# AWS_REGION=us-east-1
+# AWS_SECRETS_PREFIX=ephor/prod
+# AZURE_KEYVAULT_URL=https://ephor-kv.vault.azure.net
+# AZURE_USE_IMDS=true
+# GOOGLE_CLOUD_PROJECT=my-gcp-project
+# GCP_USE_METADATA=true
+
+
+# ==============================================================================
+# [cloud_audit] — Optional Read-Only Multi-Cloud Audit & Discovery
+# ==============================================================================
+[cloud_audit]
+# AWS_ROLE_ARN=arn:aws:iam::123456789012:role/ephor-readonly-audit
+# AZURE_SUBSCRIPTION_ID=00000000-0000-0000-0000-000000000000
+# AZURE_USE_IMDS=true
+# GOOGLE_CLOUD_PROJECT=my-gcp-project
+# GCP_USE_METADATA=true
+# PROMETHEUS_URL=https://prometheus.company.com
+# PROMETHEUS_TOKEN=optional-bearer-token
+
+
+# ==============================================================================
+# [ai] — Optional Executive Audit Insights (disabled | ollama | openai | gemini | anthropic)
+# ==============================================================================
+[ai]
+EPHOR_AI_PROVIDER=disabled
+EPHOR_AI_MODEL=
+# OLLAMA_URL=http://127.0.0.1:11434
+# OPENAI_API_KEY=sk-REPLACE
+# GEMINI_API_KEY=AIza-REPLACE
+# ANTHROPIC_API_KEY=sk-ant-REPLACE

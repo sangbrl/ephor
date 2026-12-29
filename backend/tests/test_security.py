@@ -250,3 +250,37 @@ def test_idor_rbac_secret_masking_and_input_bounds() -> None:
     assert "ephor_auth_failures_total" in metrics_text
     assert "ephor_security_blocks_total" in metrics_text
 
+
+def test_ephor_conf_loading_and_env_precedence(tmp_path, monkeypatch) -> None:
+    from backend.core.config import Settings
+
+    conf_file = tmp_path / "ephor.conf"
+    conf_file.write_text(
+        "[core]\n"
+        "DEMO_MODE=false\n"
+        "EPHOR_BOOTSTRAP_ADMINS=lead@company.com,sre@company.com\n"
+        "EPHOR_WEBHOOK_SECRET=from-conf-secret\n"
+        "EPHOR_COOLDOWN_SECONDS=420\n"
+        "[git]\n"
+        "EPHOR_GIT_PROVIDER=gitlab\n"
+        "[ai]\n"
+        "EPHOR_AI_PROVIDER=ollama\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("EPHOR_CONFIG_FILE", str(conf_file))
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    monkeypatch.delenv("EPHOR_BOOTSTRAP_ADMINS", raising=False)
+    monkeypatch.delenv("EPHOR_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("EPHOR_GIT_PROVIDER", raising=False)
+    # Explicit OS env var must override ephor.conf
+    monkeypatch.setenv("EPHOR_AI_PROVIDER", "gemini")
+
+    cfg = Settings.from_env()
+    assert cfg.demo_mode is False
+    assert cfg.bootstrap_admins == ["lead@company.com", "sre@company.com"]
+    assert cfg.webhook_secret == "from-conf-secret"
+    assert cfg.cooldown_seconds == 420
+    assert cfg.git_provider == "gitlab"
+    assert cfg.ai_provider == "gemini"
+
+
