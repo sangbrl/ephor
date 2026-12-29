@@ -99,11 +99,27 @@ Never put competing bright blue buttons across multiple navigation tiers. Ephor 
 
 ---
 
-## 7. Accessibility & PR Checklist
+## 7. Performance & Fluid Motion Standards (60/120fps Glass)
+
+Liquid Glass interfaces become sluggish if CSS blur passes or full-viewport repaints are triggered during scroll. Every UI change **must** follow these rules:
+
+- **Fixed GPU Backdrop Layer (`body::before`):** Never use `background-attachment: fixed` on `body` (forces full-viewport repaints on scroll). Render the ambient mesh gradient on a dedicated `body::before { position: fixed; inset: 0; z-index: -1; transform: translateZ(0); }` compositor layer.
+- **Single-Pass Blur Only (No Nested `backdrop-filter`):** Apply `backdrop-filter: blur(16px–18px) saturate(155–165%)` strictly on primary glass shells (`.topbar`, `.nav-tabs`, `.hero`, `.card`, `.sticky-pr-bar`, `.toast`). Never add redundant `backdrop-filter` to inner children (`.btn`, `.badge`, `pre.code-block`, `.tabs-bar`) inside a glass card.
+- **Layout Containment & Compositor-Only Hover:** Add `contain: layout style;` on `.card` and `.hero`. Never animate `box-shadow` on card `:hover` — animate only GPU-composited properties (`transform`, `opacity`, `border-color`, `background-color`).
+- **Fluid Panel & Control Motion:**
+  - Use the spring-like deceleration curve `--ease-spring: cubic-bezier(0.16, 1, 0.3, 1)` (`180–280ms`).
+  - Tab/panel switches must enter via `@keyframes ephorPanelIn` (`translate3d(0, 8px, 0) scale(0.996)` → identity) instead of hard 0ms `display: none` cuts.
+  - Buttons and segmented tabs provide subtle tactile press feedback (`:active { transform: scale(0.97); }`).
+  - Respect `@media (prefers-reduced-motion: reduce)` and `@media (prefers-reduced-transparency: reduce)`.
+
+---
+
+## 8. Accessibility & PR Checklist
 
 Before requesting review on any UI/UX PR:
 - [ ] Contrast meets WCAG AA in both Light and Dark modes (where applicable).
-- [ ] `@media (prefers-reduced-transparency: reduce)` fallback remains intact.
+- [ ] `@media (prefers-reduced-transparency: reduce)` and `@media (prefers-reduced-motion: reduce)` fallbacks remain intact.
+- [ ] No `background-attachment: fixed` and no nested `backdrop-filter` inside cards.
 - [ ] Tested at desktop (`1440×900`) and narrow/mobile (`< 920px`) breakpoints with zero horizontal page overflow.
 - [ ] All dynamic strings inserted into DOM are escaped via `esc()`.
 - [ ] Both `frontend/` (offline SPA) and `site/demo.html` (GitHub Pages Live UI Demo) remain visually and functionally in sync.
