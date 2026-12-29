@@ -27,6 +27,11 @@ contents:
   - src: instances.example.yaml
     dst: /etc/ephor/instances.yaml
     type: config|noreplace
+  - src: ephor.conf.example
+    dst: /etc/ephor/ephor.conf
+    type: config|noreplace
+    file_info:
+      mode: 0600
   - src: packaging/config.env.example
     dst: /etc/ephor/config.env
     type: config|noreplace
