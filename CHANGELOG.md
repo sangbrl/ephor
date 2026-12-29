@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [Unreleased]
 
+## [0.1.0-rc.1] - 2026-12-29
+
+### Added
+- **Unified 3-Mode Service Onboarding (`backend/core/onboarding.py` & Tab 1 UI):** Visual Resource Builder (no YAML required), Standardized Document Import (CSV, YAML, JSON, Terraform `.tf`, ZIP) with downloadable official templates, and Cloud Discovery (auto-matching AWS/Azure/GCP/Prometheus resources to Ephor's 41 templates & 41 alert packs) feeding a unified Batch PR Queue with RBAC Layer 3 ownership checks.
+- **Unified Configuration (`ephor.conf.example`):** Single INI/KEY=VALUE configuration file covering Core, Grafana, Multi-IdP SSO/OIDC (Entra ID, Google Workspace, Okta, Keycloak, GitHub, GitLab, Generic OIDC), Git, Notifications, Ticketing, Secrets, Cloud Audit, and AI — natively loaded with `OS env > ephor.conf > fail-safe defaults` precedence and packaged to `/etc/ephor/ephor.conf` (`0600`).
+- **Bilingual Configuration Docs (`site/docs.html`):** Step-by-step EN/PT-BR setup guide on GitHub Pages with interactive Multi-IdP SSO switcher and copy-to-clipboard snippets.
+- **UI/UX Design System & Contributors:** Official `docs/UI_UX_GUIDELINES.md`, `.github/CODEOWNERS` (`* @sangbrl`), and `CONTRIBUTORS.md`.
+
+### Changed & Optimized
+- **60/120fps Liquid Glass UI/UX Revamp:** Complete redesign across offline SPA (`frontend/css/app.min.css`) and GitHub Pages (`site/assets/style.css`) with segmented controls, custom glass file pickers, technical micro-chips, GPU-promoted `body::before` backdrop layer (zero scroll repaints), single-pass blur, and fluid spring-like panel/control transitions (`ephorPanelIn` / `ephorToastIn`).
+
 ## [0.1.0-alpha.2] - 2026-12-23
 
 ### Fixed
