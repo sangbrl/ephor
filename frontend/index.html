@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ephor — Observability as Code &amp; Governance for Grafana</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/css/app.min.css" />
+  <link rel="stylesheet" href="/css/app.min.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -58,47 +58,231 @@
   </nav>
 
   <main class="container">
-    <!-- TAB 1: SERVICE ONBOARDING -->
+    <!-- TAB 1: SERVICE ONBOARDING (3 INTAKE MODES + ADVANCED YAML) -->
     <section id="tab-services" class="tab-panel">
-      <div class="grid grid-2">
+      <div class="subtab-bar">
+        <button class="subtab-btn active" data-onboard-mode="builder">1. Visual Resource Builder</button>
+        <button class="subtab-btn" data-onboard-mode="import">2. Import Standardized Doc (CSV / YAML / TF / ZIP)</button>
+        <button class="subtab-btn" data-onboard-mode="discover">3. Cloud Discovery (Auto-Suggest PR)</button>
+        <button class="subtab-btn" data-onboard-mode="yaml">4. Advanced YAML Editor</button>
+      </div>
+
+      <!-- MODE 1: VISUAL RESOURCE BUILDER -->
+      <div id="onboard-mode-builder" class="onboard-mode-panel">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Add Resources Manually (No YAML Required)</h2>
+              <p class="card-subtitle">Pick your cloud provider, service template, and alert pack — add 1 or multiple resources and open a single GitOps PR.</p>
+            </div>
+          </div>
+          <div class="grid grid-3" style="margin-bottom:12px;">
+            <div>
+              <label class="muted" for="builderProvider"><strong>Provider</strong></label>
+              <select id="builderProvider" class="field" style="margin-top:4px;">
+                <option value="all">All Providers</option>
+                <option value="aws">AWS</option>
+                <option value="azure">Azure</option>
+                <option value="gcp">GCP</option>
+                <option value="prometheus">Prometheus / Kubernetes</option>
+                <option value="zabbix">Zabbix</option>
+              </select>
+            </div>
+            <div>
+              <label class="muted" for="builderService"><strong>Resource / Service Name</strong></label>
+              <input id="builderService" class="input" style="margin-top:4px;" placeholder="e.g. orders-postgres, checkout-api" value="orders-api" />
+            </div>
+            <div>
+              <label class="muted" for="builderTeam"><strong>Owner Team (Slug)</strong></label>
+              <input id="builderTeam" class="input" style="margin-top:4px;" placeholder="e.g. checkout, platform-sre" value="checkout" />
+            </div>
+          </div>
+          <div class="grid grid-3" style="margin-bottom:12px;">
+            <div>
+              <label class="muted" for="builderTemplate"><strong>Dashboard Template (41 available)</strong></label>
+              <select id="builderTemplate" class="field" style="margin-top:4px;"></select>
+            </div>
+            <div>
+              <label class="muted" for="builderPack"><strong>Alert Pack (41 available)</strong></label>
+              <select id="builderPack" class="field" style="margin-top:4px;"></select>
+            </div>
+            <div>
+              <label class="muted" for="builderDatasource"><strong>Grafana Datasource</strong></label>
+              <input id="builderDatasource" class="input" style="margin-top:4px;" placeholder="e.g. prometheus-prod, cloudwatch-prod" value="prometheus-prod" />
+            </div>
+          </div>
+          <div class="row-actions" style="justify-content:space-between;">
+            <div class="row-actions">
+              <label class="muted" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                <input id="builderIncludeDash" type="checkbox" checked /> Generate Dashboard (schemaVersion 42)
+              </label>
+              <label class="muted" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; margin-left:10px;">
+                <input id="builderIncludeAlerts" type="checkbox" checked /> Generate Alert Rules
+              </label>
+            </div>
+            <button id="btnAddResourceToQueue" class="btn btn-primary">+ Add Resource to PR Queue</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODE 2: IMPORT STANDARDIZED DOC -->
+      <div id="onboard-mode-import" class="onboard-mode-panel hidden">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Import Standardized Document (CSV, YAML, JSON, Terraform .tf, or ZIP)</h2>
+              <p class="card-subtitle">Download an official Ephor template, fill in your resources, and upload to parse &amp; queue them for 1-click GitOps PR.</p>
+            </div>
+            <div class="row-actions">
+              <button id="btnDownloadCsvTpl" class="btn btn-sm">Download CSV Template</button>
+              <button id="btnDownloadYamlTpl" class="btn btn-sm">Download YAML Template</button>
+            </div>
+          </div>
+          <div class="grid grid-2" style="align-items:end;">
+            <div>
+              <label class="muted" for="importDocInput"><strong>Select File (.csv, .yaml, .yml, .json, .tf, .zip — max 10 MB)</strong></label>
+              <input id="importDocInput" type="file" accept=".csv,.yaml,.yml,.json,.tf,.zip" class="input" style="margin-top:4px;" />
+            </div>
+            <div class="row-actions">
+              <div style="flex:1;">
+                <label class="muted" for="importDefaultTeam"><strong>Default Team (used for Terraform .tf imports)</strong></label>
+                <input id="importDefaultTeam" class="input" style="margin-top:4px;" value="platform-sre" />
+              </div>
+              <button id="btnImportDoc" class="btn btn-primary" style="margin-top:18px;">Parse &amp; Add to PR Queue</button>
+            </div>
+          </div>
+          <div id="importDocResult" class="muted" style="margin-top:10px;"></div>
+        </div>
+      </div>
+
+      <!-- MODE 3: CLOUD DISCOVERY -->
+      <div id="onboard-mode-discover" class="onboard-mode-panel hidden">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Cloud Discovery &rarr; Automatic PR Suggestions</h2>
+              <p class="card-subtitle">Scan AWS, Azure, GCP, or Prometheus/Zabbix to discover unmonitored resources and auto-match them to Ephor's 41 templates &amp; 41 alert packs.</p>
+            </div>
+            <div class="row-actions">
+              <select id="discoverProviderSelect" class="field" style="width:auto;">
+                <option value="all">All Cloud Providers</option>
+                <option value="aws">AWS (Tagging / CloudWatch)</option>
+                <option value="azure">Azure (ARM / Monitor)</option>
+                <option value="gcp">GCP (Cloud Monitoring)</option>
+                <option value="prometheus">Prometheus / On-Prem</option>
+              </select>
+              <button id="btnRunDiscovery" class="btn btn-primary">Scan Cloud &amp; Suggest PR</button>
+            </div>
+          </div>
+          <div id="discoverySummary" class="muted" style="margin-bottom:10px;">Click "Scan Cloud &amp; Suggest PR" to inspect discovered resources and recommended templates.</div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:36px;"><input id="discoverCheckAll" type="checkbox" checked /></th>
+                  <th>Provider &amp; Resource</th>
+                  <th>Owner Team</th>
+                  <th>Recommended Template &amp; Alert Pack</th>
+                  <th>Detection Reason</th>
+                </tr>
+              </thead>
+              <tbody id="discoveryTableBody">
+                <tr><td colspan="5" class="muted">No scan run yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="row-actions" style="margin-top:12px; justify-content:flex-end;">
+            <button id="btnAddDiscoveredToQueue" class="btn btn-primary" disabled>+ Add Selected Suggestions to PR Queue</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- UNIFIED BATCH PR QUEUE & PREVIEW (SHARED BY MODES 1, 2, 3) -->
+      <div id="onboardBatchWorkspace" class="grid grid-2">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Service Manifest (YAML &rarr; Grafana schemaVersion 42)</h2>
-              <p class="card-subtitle">Generates native Grafana dashboard JSON (4 KPI stats + 4 timeseries), deterministic alert rules, and Terraform.</p>
+              <h2 class="card-title">PR Resource Queue (<span id="queueCount">0</span>)</h2>
+              <p class="card-subtitle">Resources added manually, imported from CSV/YAML/Terraform, or discovered from Cloud.</p>
+            </div>
+            <div class="row-actions">
+              <button id="btnClearQueue" class="btn btn-sm">Clear</button>
+              <button id="btnPreviewBatch" class="btn btn-sm">Preview All Artifacts</button>
+              <button id="btnOpenBatchPr" class="btn btn-primary btn-sm" data-requires-edit="true">Open Batch PR</button>
             </div>
           </div>
-          <div style="margin-bottom:10px;">
-            <label class="muted" for="templateSelect"><strong>Dashboard Template (41 industry-standard templates across AWS, Azure, GCP, Prometheus/K8s &amp; Zabbix):</strong></label>
-            <select id="templateSelect" class="field" style="margin-top:6px;"></select>
-            <div id="templateDesc" class="muted" style="margin-top:4px;"></div>
-          </div>
-          <textarea id="serviceYaml" class="input code" spellcheck="false"></textarea>
-          <div class="row-actions" style="margin-top:12px;">
-            <button id="btnLintService" class="btn">Validate (Blocking Linter)</button>
-            <button id="btnRenderService" class="btn">Preview Artifacts</button>
-            <button id="btnPrService" class="btn btn-primary" data-requires-edit="true">Open Pull Request</button>
-          </div>
-          <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
-            <label class="muted" for="zipUploadInput"><strong>Safe ZIP Upload (optional, max 10 MB):</strong></label>
-            <div class="row-actions" style="margin-top:6px;">
-              <input id="zipUploadInput" type="file" accept=".zip" />
-              <button id="btnUploadZip" class="btn btn-sm" data-requires-edit="true">Validate ZIP</button>
-            </div>
-            <div id="zipResult" class="muted" style="margin-top:6px;"></div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Resource</th>
+                  <th>Team</th>
+                  <th>Template / Alert Pack</th>
+                  <th>Source</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="resourceQueueBody">
+                <tr><td colspan="5" class="muted">Queue is empty. Add a resource above, import a CSV/YAML/TF file, or run Cloud Discovery.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Linter Status &amp; Native Artifacts</h2>
-              <p class="card-subtitle">Non-production environments automatically set <code>isPaused: true</code> on alert rules.</p>
+              <h2 class="card-title">Batch Artifacts Preview</h2>
+              <p id="batchSummaryText" class="card-subtitle">Click "Preview All Artifacts" to inspect generated schemaVersion 42 dashboards, alert rules, and Terraform.</p>
             </div>
           </div>
-          <div id="serviceLintBox" style="margin-bottom:12px;"></div>
-          <div id="servicePrBox" style="margin-bottom:12px;"></div>
-          <pre id="servicePreview" class="code-out">Click "Preview Artifacts" to inspect the schemaVersion 42 dashboard JSON and provisioning YAML.</pre>
+          <div id="batchPrBox" style="margin-bottom:12px;"></div>
+          <pre id="batchPreview" class="code-out">No batch preview rendered yet.</pre>
+        </div>
+      </div>
+
+      <!-- MODE 4: ADVANCED SINGLE-MANIFEST YAML EDITOR -->
+      <div id="onboard-mode-yaml" class="onboard-mode-panel hidden">
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Service Manifest (YAML &rarr; Grafana schemaVersion 42)</h2>
+                <p class="card-subtitle">Power-user single-service manifest editor with blocking linter and raw YAML control.</p>
+              </div>
+            </div>
+            <div style="margin-bottom:10px;">
+              <label class="muted" for="templateSelect"><strong>Dashboard Template (41 industry-standard templates):</strong></label>
+              <select id="templateSelect" class="field" style="margin-top:6px;"></select>
+              <div id="templateDesc" class="muted" style="margin-top:4px;"></div>
+            </div>
+            <textarea id="serviceYaml" class="input code" spellcheck="false"></textarea>
+            <div class="row-actions" style="margin-top:12px;">
+              <button id="btnLintService" class="btn">Validate (Blocking Linter)</button>
+              <button id="btnRenderService" class="btn">Preview Artifacts</button>
+              <button id="btnPrService" class="btn btn-primary" data-requires-edit="true">Open Pull Request</button>
+            </div>
+            <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+              <label class="muted" for="zipUploadInput"><strong>Safe ZIP Security Check (max 10 MB):</strong></label>
+              <div class="row-actions" style="margin-top:6px;">
+                <input id="zipUploadInput" type="file" accept=".zip" />
+                <button id="btnUploadZip" class="btn btn-sm" data-requires-edit="true">Validate ZIP</button>
+              </div>
+              <div id="zipResult" class="muted" style="margin-top:6px;"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Linter Status &amp; Native Artifacts</h2>
+                <p class="card-subtitle">Non-production environments automatically set <code>isPaused: true</code> on alert rules.</p>
+              </div>
+            </div>
+            <div id="serviceLintBox" style="margin-bottom:12px;"></div>
+            <div id="servicePrBox" style="margin-bottom:12px;"></div>
+            <pre id="servicePreview" class="code-out">Click "Preview Artifacts" to inspect the schemaVersion 42 dashboard JSON and provisioning YAML.</pre>
+          </div>
         </div>
       </div>
     </section>
@@ -417,6 +601,6 @@
   </main>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script src="/js/app.js"></script>
+  <script src="/js/app.js?v=2"></script>
 </body>
 </html>

@@ -11,6 +11,8 @@
     auditReport: null,
     selectedRemediation: new Map(),
     editingRouteTeam: null,
+    resourceQueue: [],
+    discoveredResources: [],
   };
 
   const DEFAULT_SERVICE_YAML = `instance_id: production
@@ -731,6 +733,217 @@ tags:
       .join("");
   }
 
+  // ---------------- TAB 1: UNIFIED 3-MODE ONBOARDING (BUILDER / IMPORT / DISCOVERY) ----------------
+  const PROVIDER_DEFAULT_DS = {
+    aws: "cloudwatch-prod",
+    azure: "azure-monitor-prod",
+    gcp: "google-cloud-monitoring",
+    prometheus: "prometheus-prod",
+    zabbix: "zabbix-prod",
+  };
+
+  function populateBuilderCatalogs() {
+    const provFilter = $("builderProvider")?.value || "all";
+    const tpls = (state.templates || []).filter((t) => provFilter === "all" || t.provider === provFilter);
+    const packs = (state.packs || []).filter((p) => provFilter === "all" || p.provider === provFilter);
+
+    if ($("builderTemplate")) {
+      $("builderTemplate").innerHTML = tpls
+        .map((t) => `<option value="${esc(t.id)}">[${esc(t.provider.toUpperCase())}] ${esc(t.name)}</option>`)
+        .join("");
+    }
+    if ($("builderPack")) {
+      const noneOpt = `<option value="">(Use Template Default Alert Rules)</option>`;
+      $("builderPack").innerHTML =
+        noneOpt +
+        packs
+          .map((p) => `<option value="${esc(p.id)}">[${esc((p.provider || "custom").toUpperCase())}] ${esc(p.name)} (${(p.rules || []).length} rules)</option>`)
+          .join("");
+    }
+    if (provFilter !== "all" && PROVIDER_DEFAULT_DS[provFilter] && $("builderDatasource")) {
+      $("builderDatasource").value = PROVIDER_DEFAULT_DS[provFilter];
+    }
+  }
+
+  function renderResourceQueue() {
+    $("queueCount").textContent = String(state.resourceQueue.length);
+    const body = $("resourceQueueBody");
+    if (!state.resourceQueue.length) {
+      body.innerHTML = `<tr><td colspan="5" class="muted">Queue is empty. Add a resource above, import a CSV/YAML/TF file, or run Cloud Discovery.</td></tr>`;
+      return;
+    }
+    body.innerHTML = state.resourceQueue
+      .map(
+        (r, idx) => `<tr>
+          <td><strong>${esc(r.service)}</strong><br/><span class="muted">${esc(r.provider.toUpperCase())} &bull; ${esc(r.datasource)}</span></td>
+          <td><code>${esc(r.team)}</code></td>
+          <td>
+            <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+              ${r.include_dashboard ? `<span class="badge badge-info">Dash: ${esc(r.template_id)}</span>` : ""}
+              ${r.include_alerts ? `<span class="badge badge-warn">Alerts: ${esc(r.pack_id || "default")}</span>` : ""}
+            </div>
+          </td>
+          <td><span class="badge badge-neutral">${esc(r.source || "manual")}</span></td>
+          <td><button class="btn btn-sm btn-remove-queue" data-idx="${idx}">&times;</button></td>
+        </tr>`
+      )
+      .join("");
+
+    document.querySelectorAll(".btn-remove-queue").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.idx, 10);
+        state.resourceQueue.splice(idx, 1);
+        renderResourceQueue();
+      });
+    });
+  }
+
+  function addBuilderResource() {
+    const service = ($("builderService").value || "").trim();
+    const team = ($("builderTeam").value || "platform-sre").trim();
+    const template_id = $("builderTemplate").value;
+    const pack_id = $("builderPack").value;
+    const datasource = ($("builderDatasource").value || "prometheus-prod").trim();
+    const tpl = state.templates.find((t) => t.id === template_id);
+    if (!service) {
+      showToast("Enter a resource or service name first.");
+      return;
+    }
+    state.resourceQueue.push({
+      service,
+      team,
+      provider: tpl ? tpl.provider : ($("builderProvider").value === "all" ? "prometheus" : $("builderProvider").value),
+      template_id,
+      pack_id,
+      datasource,
+      include_dashboard: $("builderIncludeDash").checked,
+      include_alerts: $("builderIncludeAlerts").checked,
+      source: "manual",
+    });
+    renderResourceQueue();
+    showToast(`Added '${service}' to PR Queue (${state.resourceQueue.length} total).`);
+  }
+
+  async function importStandardizedDoc() {
+    const fileInput = $("importDocInput");
+    if (!fileInput.files.length) {
+      showToast("Select a .csv, .yaml, .json, .tf, or .zip file first.");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("file", fileInput.files[0]);
+    const defaultTeam = encodeURIComponent(($("importDefaultTeam").value || "platform-sre").trim());
+    const headers = state.demoMode ? { "X-Ephor-Demo-User": state.demoUser } : {};
+    const resp = await fetch(`/api/onboarding/import?default_team=${defaultTeam}`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      $("importDocResult").innerHTML = `<span class="badge badge-err">${esc(data.detail || "Import failed")}</span>`;
+      return;
+    }
+    (data.resources || []).forEach((r) => state.resourceQueue.push(r));
+    renderResourceQueue();
+    $("importDocResult").innerHTML = `<span class="badge badge-ok">Imported ${data.resources_count} resource(s) from ${esc(data.filename)} into PR Queue!</span>`;
+    showToast(`Imported ${data.resources_count} resource(s) into PR Queue!`);
+  }
+
+  async function runCloudDiscovery() {
+    try {
+      const inst = state.currentInstance;
+      const prov = $("discoverProviderSelect").value;
+      const data = await apiFetch(`/api/onboarding/discover/${inst.id}?provider=${encodeURIComponent(prov)}`);
+      state.discoveredResources = data.recommendations || [];
+      $("discoverySummary").textContent = `Found ${data.count} resource suggestion(s) mapped against ${data.catalog_templates_available} dashboard templates & ${data.catalog_packs_available} alert packs.`;
+      if (!state.discoveredResources.length) {
+        $("discoveryTableBody").innerHTML = `<tr><td colspan="5" class="muted">No unmonitored cloud resources discovered for this scope.</td></tr>`;
+        $("btnAddDiscoveredToQueue").disabled = true;
+        return;
+      }
+      $("discoveryTableBody").innerHTML = state.discoveredResources
+        .map(
+          (r, idx) => `<tr>
+            <td><input type="checkbox" class="discover-chk" data-idx="${idx}" checked /></td>
+            <td>
+              <span class="badge ${r.severity === "high" ? "badge-err" : "badge-warn"}">${esc(r.provider.toUpperCase())}</span>
+              <strong>${esc(r.service)}</strong><br/>
+              <span class="muted">${esc(r.resource_type)} (${esc(r.region || "global")})</span>
+            </td>
+            <td><code>${esc(r.team)}</code></td>
+            <td>
+              <span class="badge badge-info">Dash: ${esc(r.template_id)}</span>
+              <span class="badge badge-ok">Pack: ${esc(r.pack_id)}</span>
+            </td>
+            <td class="muted">${esc(r.reason)}</td>
+          </tr>`
+        )
+        .join("");
+      $("btnAddDiscoveredToQueue").disabled = false;
+      $("discoverCheckAll").checked = true;
+    } catch (err) {
+      showToast(`Discovery error: ${err.message}`);
+    }
+  }
+
+  function addDiscoveredToQueue() {
+    let added = 0;
+    document.querySelectorAll(".discover-chk:checked").forEach((chk) => {
+      const item = state.discoveredResources[parseInt(chk.dataset.idx, 10)];
+      if (item) {
+        state.resourceQueue.push({ ...item });
+        added += 1;
+      }
+    });
+    if (!added) {
+      showToast("Select at least one discovered suggestion.");
+      return;
+    }
+    renderResourceQueue();
+    showToast(`Added ${added} discovered resource(s) to PR Queue!`);
+  }
+
+  async function previewBatchOnboarding() {
+    if (!state.resourceQueue.length) {
+      showToast("Add at least one resource to the PR Queue first.");
+      return;
+    }
+    try {
+      const inst = state.currentInstance;
+      const data = await apiFetch("/api/onboarding/batch/render", {
+        method: "POST",
+        body: JSON.stringify({ instance_id: inst.id, resources: state.resourceQueue }),
+      });
+      $("batchSummaryText").textContent = `${data.resources_count} resource(s) → ${data.dashboards_count} schemaVersion 42 dashboard(s), ${data.rules_count} alert rule(s), ${data.files_count} GitOps file(s) (isPaused=${data.alerts_paused_by_env}).`;
+      const combined = Object.entries(data.files || {})
+        .map(([p, content]) => `=== ${p} ===\n${content}`)
+        .join("\n\n");
+      $("batchPreview").textContent = combined || "No files generated.";
+    } catch (err) {
+      showToast(`Preview error: ${err.message}`);
+    }
+  }
+
+  async function openBatchOnboardingPr() {
+    if (!state.resourceQueue.length) {
+      showToast("Add at least one resource to the PR Queue first.");
+      return;
+    }
+    try {
+      const inst = state.currentInstance;
+      const data = await apiFetch("/api/onboarding/batch/pr", {
+        method: "POST",
+        body: JSON.stringify({ instance_id: inst.id, resources: state.resourceQueue }),
+      });
+      const pr = data.pull_request;
+      $("batchPrBox").innerHTML = `<div class="badge badge-ok">Batch PR #${pr.pr_number} opened on ${esc(pr.repo)} (${esc(pr.branch)}) — ${pr.files_changed} files (${data.batch.dashboards_count} dashboards, ${data.batch.rules_count} alert rules)</div>`;
+      showToast(`Batch PR #${pr.pr_number} opened!`);
+    } catch (err) {
+      showToast(`Batch PR blocked: ${err.message}`);
+    }
+  }
+
   // ---------------- NAVIGATION & INIT ----------------
   function bindEvents() {
     document.querySelectorAll(".nav-tab").forEach((tab) => {
@@ -742,6 +955,17 @@ tags:
         if (tab.dataset.tab === "incidents") await loadIncidentsAndRoutes();
         if (tab.dataset.tab === "audit") await loadAudit();
         if (tab.dataset.tab === "access") await loadAccess();
+      });
+    });
+
+    document.querySelectorAll("[data-onboard-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-onboard-mode]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.dataset.onboardMode;
+        document.querySelectorAll(".onboard-mode-panel").forEach((p) => p.classList.add("hidden"));
+        $(`onboard-mode-${mode}`).classList.remove("hidden");
+        $("onboardBatchWorkspace").classList.toggle("hidden", mode === "yaml");
       });
     });
 
@@ -773,6 +997,29 @@ tags:
       showToast(`Demo role switched to ${state.me.role}`);
     });
 
+    // Tab 1: 3-Mode Onboarding controls
+    $("builderProvider").addEventListener("change", populateBuilderCatalogs);
+    $("btnAddResourceToQueue").addEventListener("click", addBuilderResource);
+    $("btnDownloadCsvTpl").addEventListener("click", () => window.open("/api/onboarding/template/csv", "_blank"));
+    $("btnDownloadYamlTpl").addEventListener("click", () => window.open("/api/onboarding/template/yaml", "_blank"));
+    $("btnImportDoc").addEventListener("click", importStandardizedDoc);
+    $("btnRunDiscovery").addEventListener("click", runCloudDiscovery);
+    $("btnAddDiscoveredToQueue").addEventListener("click", addDiscoveredToQueue);
+    $("discoverCheckAll").addEventListener("change", (e) => {
+      document.querySelectorAll(".discover-chk").forEach((chk) => {
+        chk.checked = e.target.checked;
+      });
+    });
+    $("btnClearQueue").addEventListener("click", () => {
+      state.resourceQueue = [];
+      renderResourceQueue();
+      $("batchPrBox").innerHTML = "";
+      $("batchPreview").textContent = "No batch preview rendered yet.";
+    });
+    $("btnPreviewBatch").addEventListener("click", previewBatchOnboarding);
+    $("btnOpenBatchPr").addEventListener("click", openBatchOnboardingPr);
+
+    // Tab 1: Advanced YAML Editor controls
     $("btnLintService").addEventListener("click", lintService);
     $("btnRenderService").addEventListener("click", renderServicePreview);
     $("btnPrService").addEventListener("click", openServicePr);
@@ -820,6 +1067,8 @@ tags:
     await loadInstances();
     await loadTemplates();
     await loadPacks();
+    populateBuilderCatalogs();
+    renderResourceQueue();
     await renderServicePreview();
   }
 

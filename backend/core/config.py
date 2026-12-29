@@ -55,6 +55,39 @@ class GrafanaInstance:
         }
 
 
+def parse_conf_file(path: Path) -> dict[str, str]:
+    """Parse an INI/KEY=VALUE ephor.conf file (ignoring # comments and [section] headers)."""
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or line.startswith(";") or (line.startswith("[") and line.endswith("]")):
+            continue
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key:
+            values[key] = val
+    return values
+
+
+def _load_conf_defaults() -> dict[str, str]:
+    """Load configuration from EPHOR_CONFIG_FILE, ./ephor.conf, or /etc/ephor/ephor.conf."""
+    explicit = os.getenv("EPHOR_CONFIG_FILE", "").strip()
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit))
+    else:
+        candidates.extend([ROOT_DIR / "ephor.conf", Path("/etc/ephor/ephor.conf")])
+    for path in candidates:
+        if path.is_file():
+            return parse_conf_file(path)
+    return {}
+
+
 @dataclass
 class Settings:
     demo_mode: bool = False
@@ -76,29 +109,37 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        demo_raw = os.getenv("DEMO_MODE", "false").strip().lower()
+        file_cfg = _load_conf_defaults()
+
+        def _get(key: str, default: str = "") -> str:
+            env_val = os.getenv(key)
+            if env_val is not None:
+                return env_val
+            return file_cfg.get(key, default)
+
+        demo_raw = _get("DEMO_MODE", "false").strip().lower()
         demo_mode = demo_raw in {"1", "true", "yes", "on"}
-        docs_raw = os.getenv("EPHOR_ENABLE_DOCS", "true" if demo_mode else "false").strip().lower()
+        docs_raw = _get("EPHOR_ENABLE_DOCS", "true" if demo_mode else "false").strip().lower()
         enable_docs = docs_raw in {"1", "true", "yes", "on"}
-        admins_raw = os.getenv("EPHOR_BOOTSTRAP_ADMINS", "admin@acme.example.com" if demo_mode else "")
+        admins_raw = _get("EPHOR_BOOTSTRAP_ADMINS", "admin@acme.example.com" if demo_mode else "")
         bootstrap_admins = [a.strip().lower() for a in admins_raw.split(",") if a.strip()]
         return cls(
             demo_mode=demo_mode,
-            database_url=os.getenv("DATABASE_URL", "").strip(),
+            database_url=_get("DATABASE_URL", "").strip(),
             bootstrap_admins=bootstrap_admins,
-            webhook_secret=os.getenv("EPHOR_WEBHOOK_SECRET", "ephor-demo-webhook-secret" if demo_mode else "").strip(),
-            instances_file=os.getenv("EPHOR_INSTANCES_FILE", "").strip(),
-            cooldown_seconds=max(30, min(int(os.getenv("EPHOR_COOLDOWN_SECONDS", "300")), 86400)),
-            git_provider=os.getenv("EPHOR_GIT_PROVIDER", "github").strip().lower(),
-            notify_provider=os.getenv("EPHOR_NOTIFY_PROVIDER", "slack").strip().lower(),
-            ticketing_provider=os.getenv("EPHOR_TICKETING_PROVIDER", "github_issues").strip().lower(),
-            secret_provider=os.getenv("EPHOR_SECRET_PROVIDER", "env").strip().lower(),
-            ai_provider=os.getenv("EPHOR_AI_PROVIDER", "disabled").strip().lower(),
-            ai_model=os.getenv("EPHOR_AI_MODEL", "").strip(),
-            log_level=os.getenv("EPHOR_LOG_LEVEL", "INFO").strip().upper(),
+            webhook_secret=_get("EPHOR_WEBHOOK_SECRET", "ephor-demo-webhook-secret" if demo_mode else "").strip(),
+            instances_file=_get("EPHOR_INSTANCES_FILE", "").strip(),
+            cooldown_seconds=max(30, min(int(_get("EPHOR_COOLDOWN_SECONDS", "300")), 86400)),
+            git_provider=_get("EPHOR_GIT_PROVIDER", "github").strip().lower(),
+            notify_provider=_get("EPHOR_NOTIFY_PROVIDER", "slack").strip().lower(),
+            ticketing_provider=_get("EPHOR_TICKETING_PROVIDER", "github_issues").strip().lower(),
+            secret_provider=_get("EPHOR_SECRET_PROVIDER", "env").strip().lower(),
+            ai_provider=_get("EPHOR_AI_PROVIDER", "disabled").strip().lower(),
+            ai_model=_get("EPHOR_AI_MODEL", "").strip(),
+            log_level=_get("EPHOR_LOG_LEVEL", "INFO").strip().upper(),
             enable_docs=enable_docs,
-            rate_limit_api_per_min=max(0, int(os.getenv("EPHOR_RATE_LIMIT_API_PER_MIN", "120"))),
-            rate_limit_webhook_per_min=max(0, int(os.getenv("EPHOR_RATE_LIMIT_WEBHOOK_PER_MIN", "30"))),
+            rate_limit_api_per_min=max(0, int(_get("EPHOR_RATE_LIMIT_API_PER_MIN", "120"))),
+            rate_limit_webhook_per_min=max(0, int(_get("EPHOR_RATE_LIMIT_WEBHOOK_PER_MIN", "30"))),
         )
 
 

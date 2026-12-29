@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ephor — Live Interactive UI Demo (EN / PT-BR)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./assets/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/style.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -18,17 +21,18 @@
     </a>
     <nav class="nav-links">
       <a class="nav-link" href="./index.html" data-en="Overview" data-pt="Visão Geral">Overview</a>
+      <a class="nav-link" href="./docs.html" data-en="Configuration Docs" data-pt="Documentação">Configuration Docs</a>
       <a class="nav-link" href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a>
       <a class="nav-link active" href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a>
-      <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates Preview" data-pt="Preview Templates Grafana">Grafana Templates Preview</a>
+      <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates" data-pt="Templates Grafana">Grafana Templates</a>
     </nav>
     <div class="controls">
-      <select id="instSel" class="field" style="width:auto; padding:4px 8px; font-size:12px;">
+      <select id="instSel" class="field" style="width:auto; min-height:32px; padding:4px 10px; font-size:12px;">
         <option value="production">Production</option>
         <option value="staging">Staging (auto-pause)</option>
         <option value="shared-infra">Shared Infra</option>
       </select>
-      <select id="roleSel" class="field" style="width:auto; padding:4px 8px; font-size:12px;">
+      <select id="roleSel" class="field" style="width:auto; min-height:32px; padding:4px 10px; font-size:12px;">
         <option value="Admin">Role: Admin</option>
         <option value="Editor">Role: Editor</option>
         <option value="Viewer">Role: Viewer (read-only)</option>
@@ -48,31 +52,194 @@
       <button class="tab-pill" data-tab="pdf" data-en="6. PDF A4 &amp; Infra Templates" data-pt="6. PDF A4 &amp; Templates Infra">6. PDF A4 &amp; Infra Templates</button>
     </div>
 
-    <!-- TAB 1 -->
-    <section id="tab-services" class="demo-panel grid grid-2">
-      <div class="card">
-        <h2 style="margin:0 0 6px; font-size:15px;" data-en="Service Manifest (YAML → Grafana v42)" data-pt="Manifesto do Serviço (YAML → Grafana v42)">Service Manifest (YAML → Grafana v42)</h2>
-        <p class="muted" style="margin:0 0 10px;" data-en="Pick a template, validate with the blocking linter, and preview native Grafana artifacts." data-pt="Escolha um template, valide com o linter bloqueante e visualize os artefatos nativos.">Pick a template, validate with the blocking linter, and preview native Grafana artifacts.</p>
-        <select id="tplSel" class="field" style="margin-bottom:10px;">
-          <option value="k8s-workload">[PROMETHEUS] HTTP Microservice — Golden Signals (8 panels)</option>
-          <option value="aws-rds">[AWS] RDS / Aurora — Relational Databases (8 panels)</option>
-          <option value="azure-aks">[AZURE] AKS — Managed Kubernetes (8 panels)</option>
-          <option value="gcp-cloud-run">[GCP] Cloud Run — Serverless Containers (8 panels)</option>
-          <option value="zabbix-infra">[ZABBIX] Network Devices — Switches/Routers/FW (8 panels)</option>
-        </select>
-        <textarea id="svcYaml" class="field" rows="10" style="font-family:monospace; font-size:12px;"></textarea>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-          <button id="btnLint" class="btn btn-sm" data-en="Validate (Linter)" data-pt="Validar (Linter)">Validate (Linter)</button>
-          <button id="btnPrSvc" data-edit="1" class="btn btn-sm btn-primary" data-en="Open Pull Request" data-pt="Abrir Pull Request">Open Pull Request</button>
+    <!-- TAB 1: 3-MODE ONBOARDING + ADVANCED YAML -->
+    <section id="tab-services" class="demo-panel">
+      <div>
+        <div class="subtabs-bar">
+          <button class="tab-pill active" data-onboard-mode="builder" data-en="Visual Resource Builder" data-pt="Construtor Visual">Visual Resource Builder</button>
+          <button class="tab-pill" data-onboard-mode="import" data-en="Import Doc (CSV / YAML / TF)" data-pt="Importar Doc (CSV / YAML / TF)">Import Doc (CSV / YAML / TF)</button>
+          <button class="tab-pill" data-onboard-mode="discover" data-en="Cloud Discovery" data-pt="Cloud Discovery">Cloud Discovery</button>
+          <button class="tab-pill" data-onboard-mode="yaml" data-en="Advanced YAML" data-pt="YAML Avançado">Advanced YAML</button>
         </div>
       </div>
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
-          <strong style="font-size:15px;" data-en="Generated Native Artifacts" data-pt="Artefatos Nativos Gerados">Generated Native Artifacts</strong>
-          <span id="lintBadge" class="badge badge-ok">Linter PASS — 0 errors</span>
+
+      <!-- MODE 1: VISUAL RESOURCE BUILDER -->
+      <div id="demo-mode-builder" class="demo-onboard-panel">
+        <div class="card" style="margin-bottom:16px;">
+          <h2 style="margin:0 0 4px; font-size:15.5px;" data-en="Add Resources Manually (No YAML Required)" data-pt="Adicionar Recursos Manualmente (Sem YAML)">Add Resources Manually (No YAML Required)</h2>
+          <p class="muted" style="margin:0 0 12px;" data-en="Pick your cloud provider, dashboard template, and alert pack — add 1 or multiple resources and open a single GitOps PR." data-pt="Escolha provedor, template de dashboard e alert pack — adicione 1 ou vários recursos e abra 1 único PR GitOps.">Pick your cloud provider, dashboard template, and alert pack — add 1 or multiple resources and open a single GitOps PR.</p>
+          <div class="grid grid-3" style="margin-bottom:10px;">
+            <div>
+              <label class="muted"><strong data-en="Provider" data-pt="Provedor">Provider</strong></label>
+              <select id="bProv" class="field" style="margin-top:4px;">
+                <option value="all">All Providers</option>
+                <option value="aws">AWS</option>
+                <option value="azure">Azure</option>
+                <option value="gcp">GCP</option>
+                <option value="prometheus">Prometheus / Kubernetes</option>
+                <option value="zabbix">Zabbix</option>
+              </select>
+            </div>
+            <div>
+              <label class="muted"><strong data-en="Resource / Service Name" data-pt="Nome do Recurso / Serviço">Resource / Service Name</strong></label>
+              <input id="bSvc" class="input" style="margin-top:4px;" value="orders-postgres" />
+            </div>
+            <div>
+              <label class="muted"><strong data-en="Owner Team" data-pt="Time Responsável">Owner Team</strong></label>
+              <input id="bTeam" class="input" style="margin-top:4px;" value="checkout" />
+            </div>
+          </div>
+          <div class="grid grid-3" style="margin-bottom:12px;">
+            <div>
+              <label class="muted"><strong data-en="Dashboard Template (41 available)" data-pt="Template de Dashboard (41 disponíveis)">Dashboard Template (41 available)</strong></label>
+              <select id="bTpl" class="field" style="margin-top:4px;"></select>
+            </div>
+            <div>
+              <label class="muted"><strong data-en="Alert Pack (41 available)" data-pt="Alert Pack (41 disponíveis)">Alert Pack (41 available)</strong></label>
+              <select id="bPack" class="field" style="margin-top:4px;"></select>
+            </div>
+            <div>
+              <label class="muted"><strong data-en="Grafana Datasource" data-pt="Datasource Grafana">Grafana Datasource</strong></label>
+              <input id="bDs" class="input" style="margin-top:4px;" value="cloudwatch-prod" />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; gap:14px; flex-wrap:wrap;">
+              <label class="muted" style="cursor:pointer;"><input id="bDash" type="checkbox" checked /> <span data-en="Generate Dashboard (schemaVersion 42)" data-pt="Gerar Dashboard (schemaVersion 42)">Generate Dashboard (schemaVersion 42)</span></label>
+              <label class="muted" style="cursor:pointer;"><input id="bAlerts" type="checkbox" checked /> <span data-en="Generate Alert Rules" data-pt="Gerar Regras de Alerta">Generate Alert Rules</span></label>
+            </div>
+            <button id="btnAddQueue" class="btn btn-sm btn-primary" data-en="+ Add Resource to PR Queue" data-pt="+ Adicionar à Fila de PR">+ Add Resource to PR Queue</button>
+          </div>
         </div>
-        <div id="svcPrMsg" class="badge badge-ok hidden" style="margin-bottom:10px;"></div>
-        <pre id="svcOut" class="code-block" style="max-height:360px;"></pre>
+      </div>
+
+      <!-- MODE 2: IMPORT STANDARDIZED DOC -->
+      <div id="demo-mode-import" class="demo-onboard-panel hidden">
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0 0 4px; font-size:15.5px;" data-en="Import Standardized Document (CSV, YAML, Terraform .tf)" data-pt="Importar Documento Padronizado (CSV, YAML, Terraform .tf)">Import Standardized Document (CSV, YAML, Terraform .tf)</h2>
+              <p class="muted" style="margin:0;" data-en="Download an official template, upload your file, or load a sample CSV in 1 click." data-pt="Baixe o modelo oficial, suba seu arquivo ou carregue um CSV de exemplo em 1 clique.">Download an official template, upload your file, or load a sample CSV in 1 click.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btnDlCsv" class="btn btn-sm" data-en="Download CSV Template" data-pt="Baixar Modelo CSV">Download CSV Template</button>
+              <button id="btnDlYaml" class="btn btn-sm" data-en="Download YAML Template" data-pt="Baixar Modelo YAML">Download YAML Template</button>
+            </div>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <input id="demoImportFile" type="file" accept=".csv,.yaml,.yml,.tf" class="input" style="max-width:340px;" />
+            <button id="btnParseFile" class="btn btn-sm btn-primary" data-en="Parse &amp; Add to PR Queue" data-pt="Importar para Fila de PR">Parse &amp; Add to PR Queue</button>
+            <button id="btnLoadSampleCsv" class="btn btn-sm" data-en="Load Sample CSV (3 resources)" data-pt="Carregar CSV de Exemplo (3 recursos)">Load Sample CSV (3 resources)</button>
+          </div>
+          <div id="demoImportMsg" class="muted" style="margin-top:8px;"></div>
+        </div>
+      </div>
+
+      <!-- MODE 3: CLOUD DISCOVERY -->
+      <div id="demo-mode-discover" class="demo-onboard-panel hidden">
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <h2 style="margin:0 0 4px; font-size:15.5px;" data-en="Cloud Discovery &rarr; Automatic PR Suggestions" data-pt="Cloud Discovery &rarr; Sugestões Automáticas de PR">Cloud Discovery &rarr; Automatic PR Suggestions</h2>
+              <p class="muted" style="margin:0;" data-en="Scan AWS, Azure, GCP, or Prometheus to auto-match unmonitored resources to Ephor's 41 templates &amp; 41 alert packs." data-pt="Varra AWS, Azure, GCP ou Prometheus para mapear recursos sem observabilidade aos 41 templates e 41 alert packs.">Scan AWS, Azure, GCP, or Prometheus to auto-match unmonitored resources to Ephor's 41 templates &amp; 41 alert packs.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="discProv" class="field" style="width:auto;">
+                <option value="all">All Cloud Providers</option>
+                <option value="aws">AWS</option>
+                <option value="azure">Azure</option>
+                <option value="gcp">GCP</option>
+                <option value="prometheus">Prometheus / K8s</option>
+              </select>
+              <button id="btnScanCloud" class="btn btn-sm btn-primary" data-en="Scan Cloud &amp; Suggest PR" data-pt="Escanear Cloud &amp; Sugerir PR">Scan Cloud &amp; Suggest PR</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:32px;"><input id="discAll" type="checkbox" checked /></th>
+                  <th data-en="Provider &amp; Resource" data-pt="Provedor &amp; Recurso">Provider &amp; Resource</th>
+                  <th data-en="Team" data-pt="Time">Team</th>
+                  <th data-en="Recommended Template &amp; Pack" data-pt="Template &amp; Pack Sugeridos">Recommended Template &amp; Pack</th>
+                  <th data-en="Reason" data-pt="Motivo">Reason</th>
+                </tr>
+              </thead>
+              <tbody id="discBody">
+                <tr><td colspan="5" class="muted" data-en="Click 'Scan Cloud & Suggest PR' to run discovery." data-pt="Clique em 'Escanear Cloud & Sugerir PR' para rodar a varredura.">Click 'Scan Cloud &amp; Suggest PR' to run discovery.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+            <button id="btnAdoptDisc" class="btn btn-sm btn-primary" disabled data-en="+ Add Selected to PR Queue" data-pt="+ Adicionar Selecionados à Fila">+ Add Selected to PR Queue</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SHARED PR RESOURCE QUEUE & PREVIEW (MODES 1, 2, 3) -->
+      <div id="demoBatchWorkspace" class="grid grid-2">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <strong style="font-size:15px;"><span data-en="PR Resource Queue" data-pt="Fila de Recursos para PR">PR Resource Queue</span> (<span id="qCount">0</span>)</strong>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button id="btnClearQ" class="btn btn-sm" data-en="Clear" data-pt="Limpar">Clear</button>
+              <button id="btnPrevQ" class="btn btn-sm" data-en="Preview Artifacts" data-pt="Preview Artefatos">Preview Artifacts</button>
+              <button id="btnPrQ" data-edit="1" class="btn btn-sm btn-primary" data-en="Open Batch PR" data-pt="Abrir PR em Lote">Open Batch PR</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th data-en="Resource" data-pt="Recurso">Resource</th>
+                  <th data-en="Team" data-pt="Time">Team</th>
+                  <th data-en="Template / Alerts" data-pt="Template / Alertas">Template / Alerts</th>
+                  <th data-en="Source" data-pt="Origem">Source</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="qBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+            <strong style="font-size:15px;" data-en="Batch Artifacts Preview" data-pt="Preview dos Artefatos do Lote">Batch Artifacts Preview</strong>
+            <span id="batchPrMsg" class="badge badge-ok hidden"></span>
+          </div>
+          <pre id="batchOut" class="code-block" style="max-height:340px;">Add resources above and click "Preview Artifacts".</pre>
+        </div>
+      </div>
+
+      <!-- MODE 4: ADVANCED YAML EDITOR -->
+      <div id="demo-mode-yaml" class="demo-onboard-panel hidden grid grid-2">
+        <div class="card">
+          <h2 style="margin:0 0 6px; font-size:15px;" data-en="Service Manifest (YAML → Grafana v42)" data-pt="Manifesto do Serviço (YAML → Grafana v42)">Service Manifest (YAML → Grafana v42)</h2>
+          <p class="muted" style="margin:0 0 10px;" data-en="Power-user YAML editor with blocking linter and native Grafana preview." data-pt="Editor YAML avançado com linter bloqueante e preview nativo do Grafana.">Power-user YAML editor with blocking linter and native Grafana preview.</p>
+          <select id="tplSel" class="field" style="margin-bottom:10px;">
+            <option value="k8s-workload">[PROMETHEUS] HTTP Microservice — Golden Signals (8 panels)</option>
+            <option value="aws-rds">[AWS] RDS / Aurora — Relational Databases (8 panels)</option>
+            <option value="azure-aks">[AZURE] AKS — Managed Kubernetes (8 panels)</option>
+            <option value="gcp-cloud-run">[GCP] Cloud Run — Serverless Containers (8 panels)</option>
+            <option value="zabbix-infra">[ZABBIX] Network Devices — Switches/Routers/FW (8 panels)</option>
+          </select>
+          <textarea id="svcYaml" class="field" rows="10" style="font-family:monospace; font-size:12px;"></textarea>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button id="btnLint" class="btn btn-sm" data-en="Validate (Linter)" data-pt="Validar (Linter)">Validate (Linter)</button>
+            <button id="btnPrSvc" data-edit="1" class="btn btn-sm btn-primary" data-en="Open Pull Request" data-pt="Abrir Pull Request">Open Pull Request</button>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+            <strong style="font-size:15px;" data-en="Generated Native Artifacts" data-pt="Artefatos Nativos Gerados">Generated Native Artifacts</strong>
+            <span id="lintBadge" class="badge badge-ok">Linter PASS — 0 errors</span>
+          </div>
+          <div id="svcPrMsg" class="badge badge-ok hidden" style="margin-bottom:10px;"></div>
+          <pre id="svcOut" class="code-block" style="max-height:360px;"></pre>
+        </div>
       </div>
     </section>
 
@@ -343,7 +510,213 @@ location / {
       toast(`Remediation PR opened (${c} finding(s))!`);
     });
 
+    // ---------------- 3-MODE ONBOARDING (VISUAL BUILDER / IMPORT / CLOUD DISCOVERY) ----------------
+    const CATALOG_TPLS = [
+      { id: "aws-rds", prov: "aws", name: "RDS / Aurora — Relational Databases", pack: "aws-rds", ds: "cloudwatch-prod" },
+      { id: "aws-eks", prov: "aws", name: "EKS — Managed Kubernetes", pack: "aws-eks", ds: "cloudwatch-prod" },
+      { id: "aws-lambda", prov: "aws", name: "Lambda — Serverless Functions", pack: "aws-lambda", ds: "cloudwatch-prod" },
+      { id: "aws-alb", prov: "aws", name: "ALB — Application Load Balancer", pack: "aws-alb", ds: "cloudwatch-prod" },
+      { id: "azure-postgresql", prov: "azure", name: "Azure Database for PostgreSQL", pack: "azure-postgresql", ds: "azure-monitor-prod" },
+      { id: "azure-aks", prov: "azure", name: "AKS — Managed Kubernetes", pack: "azure-aks", ds: "azure-monitor-prod" },
+      { id: "azure-redis", prov: "azure", name: "Azure Cache for Redis", pack: "azure-redis", ds: "azure-monitor-prod" },
+      { id: "gcp-cloud-sql", prov: "gcp", name: "Cloud SQL — Managed Databases", pack: "gcp-cloud-sql", ds: "google-cloud-monitoring" },
+      { id: "gcp-gke", prov: "gcp", name: "GKE — Google Kubernetes Engine", pack: "gcp-gke", ds: "google-cloud-monitoring" },
+      { id: "gcp-cloud-run", prov: "gcp", name: "Cloud Run — Serverless Containers", pack: "gcp-cloud-run", ds: "google-cloud-monitoring" },
+      { id: "k8s-workload", prov: "prometheus", name: "HTTP Microservice — Golden Signals (RED)", pack: "kubernetes-cadvisor", ds: "prometheus-prod" },
+      { id: "prometheus-node-exporter", prov: "prometheus", name: "Linux Host — Node Exporter (USE)", pack: "prometheus-node-exporter", ds: "prometheus-prod" },
+      { id: "prometheus-postgresql", prov: "prometheus", name: "PostgreSQL / MySQL Exporter", pack: "postgresql-mysql", ds: "prometheus-prod" },
+      { id: "zabbix-network", prov: "zabbix", name: "Network Devices — Switches / Routers / FW", pack: "zabbix-infra", ds: "zabbix-prod" },
+    ];
+
+    const DISCOVERY_DATA = [
+      { service: "acme-orders-prod", team: "checkout", provider: "aws", resource_type: "RDS PostgreSQL", region: "us-east-1", severity: "high", template_id: "aws-rds", pack_id: "aws-rds", datasource: "cloudwatch-prod", reason: "RDS instance lacks CPUUtilization & FreeStorageSpace alarms" },
+      { service: "acme-core-prod", team: "platform-sre", provider: "aws", resource_type: "EKS Cluster", region: "us-east-1", severity: "medium", template_id: "aws-eks", pack_id: "aws-eks", datasource: "cloudwatch-prod", reason: "EKS nodegroup missing mandatory governance tags" },
+      { service: "invoice-worker", team: "billing", provider: "aws", resource_type: "Lambda Function", region: "us-east-1", severity: "medium", template_id: "aws-lambda", pack_id: "aws-lambda", datasource: "cloudwatch-prod", reason: "Lambda Errors/Throttles not linked to Grafana dashboard" },
+      { service: "pg-payments", team: "payments", provider: "azure", resource_type: "Azure PostgreSQL", region: "eastus", severity: "high", template_id: "azure-postgresql", pack_id: "azure-postgresql", datasource: "azure-monitor-prod", reason: "PostgreSQL Flexible Server without KQL Diagnostic Alert Rule" },
+      { service: "aks-edge", team: "platform-sre", provider: "azure", resource_type: "AKS Cluster", region: "eastus", severity: "medium", template_id: "azure-aks", pack_id: "azure-aks", datasource: "azure-monitor-prod", reason: "Azure Advisor recommends Container Insights alert pack" },
+      { service: "analytics-sql-01", team: "data-platform", provider: "gcp", resource_type: "Cloud SQL", region: "us-central1", severity: "high", template_id: "gcp-cloud-sql", pack_id: "gcp-cloud-sql", datasource: "google-cloud-monitoring", reason: "Cloud SQL missing replication lag & disk utilization alerts" },
+      { service: "k8s-node-01", team: "platform-sre", provider: "prometheus", resource_type: "Node Exporter", region: "on-prem", severity: "medium", template_id: "prometheus-node-exporter", pack_id: "prometheus-node-exporter", datasource: "prometheus-prod", reason: "Scrape target active without bound Grafana alert rules" },
+    ];
+
+    st.queue = [
+      { service: "orders-api", team: "checkout", provider: "prometheus", template_id: "k8s-workload", pack_id: "kubernetes-cadvisor", datasource: "prometheus-prod", include_dashboard: true, include_alerts: true, source: "manual" }
+    ];
+    st.discovered = [];
+
+    function fillBuilderDropdowns() {
+      const p = $("bProv").value;
+      const list = CATALOG_TPLS.filter((x) => p === "all" || x.prov === p);
+      $("bTpl").innerHTML = list.map((t) => `<option value="${t.id}">[${t.prov.toUpperCase()}] ${t.name}</option>`).join("");
+      $("bPack").innerHTML = `<option value="">(Template Default Alerts)</option>` + list.map((t) => `<option value="${t.pack}">[${t.prov.toUpperCase()}] ${t.pack}</option>`).join("");
+      if (list.length) $("bDs").value = list[0].ds;
+    }
+
+    function renderQueue() {
+      $("qCount").textContent = String(st.queue.length);
+      if (!st.queue.length) {
+        $("qBody").innerHTML = `<tr><td colspan="5" class="muted">Queue is empty. Add a resource above, import CSV/YAML/TF, or run Cloud Discovery.</td></tr>`;
+        return;
+      }
+      $("qBody").innerHTML = st.queue.map((r, i) => `<tr>
+        <td><strong>${r.service}</strong><br/><span class="muted">${r.provider.toUpperCase()} &bull; ${r.datasource}</span></td>
+        <td><code>${r.team}</code></td>
+        <td>
+          <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+            ${r.include_dashboard ? `<span class="badge badge-primary">Dash: ${r.template_id}</span>` : ""}
+            ${r.include_alerts ? `<span class="badge badge-warn">Pack: ${r.pack_id || "default"}</span>` : ""}
+          </div>
+        </td>
+        <td><span class="badge badge-neutral">${r.source}</span></td>
+        <td><button class="btn btn-sm q-rm" data-i="${i}">&times;</button></td>
+      </tr>`).join("");
+      document.querySelectorAll(".q-rm").forEach((b) => b.addEventListener("click", () => {
+        st.queue.splice(parseInt(b.dataset.i, 10), 1);
+        renderQueue();
+      }));
+    }
+
+    function previewBatch() {
+      if (!st.queue.length) { toast("Queue is empty."); return; }
+      const isStaging = st.inst === "staging";
+      const out = st.queue.map((r) => {
+        const files = [];
+        if (r.include_dashboard) files.push(`dashboards/${r.team}/${r.service}.json (schemaVersion: 42, 8 panels, template: ${r.template_id})`);
+        if (r.include_alerts) files.push(`alerting/${r.team}/${r.service}-${r.pack_id || "default"}.yaml (isPaused: ${isStaging})`);
+        files.push(`terraform/${r.team}/${r.service}.tf`);
+        return `### ${r.service} (${r.provider.toUpperCase()} / team=${r.team})\n  - ${files.join("\n  - ")}`;
+      }).join("\n\n");
+      $("batchOut").textContent = `# Instance: ${st.inst} (${isStaging ? "staging — alerts auto-paused" : "production"})\n# Total Resources: ${st.queue.length} | Files: ${st.queue.length * 3}\n\n${out}`;
+    }
+
+    function downloadText(filename, content, mime) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+      a.download = filename;
+      a.click();
+    }
+
+    const SAMPLE_CSV = `service,team,provider,template_id,pack_id,datasource,include_dashboard,include_alerts\norders-api,checkout,prometheus,k8s-workload,kubernetes-cadvisor,prometheus-prod,true,true\norders-postgres,checkout,aws,aws-rds,aws-rds,cloudwatch-prod,true,true\npayments-redis,payments,azure,azure-redis,azure-redis,azure-monitor-prod,true,true\n`;
+    const SAMPLE_YAML = `version: 1\nresources:\n  - service: orders-api\n    team: checkout\n    provider: prometheus\n    template_id: k8s-workload\n    pack_id: kubernetes-cadvisor\n  - service: orders-postgres\n    team: checkout\n    provider: aws\n    template_id: aws-rds\n    pack_id: aws-rds\n`;
+
+    function parseSimpleCsv(text, source) {
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) return 0;
+      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
+      let added = 0;
+      lines.slice(1).forEach((line) => {
+        const cols = line.split(",").map((c) => c.trim());
+        const obj = {};
+        headers.forEach((h, idx) => { obj[h] = cols[idx] || ""; });
+        if (!obj.service) return;
+        st.queue.push({
+          service: obj.service,
+          team: obj.team || "platform-sre",
+          provider: obj.provider || "prometheus",
+          template_id: obj.template_id || "k8s-workload",
+          pack_id: obj.pack_id || "kubernetes-cadvisor",
+          datasource: obj.datasource || "prometheus-prod",
+          include_dashboard: obj.include_dashboard !== "false",
+          include_alerts: obj.include_alerts !== "false",
+          source,
+        });
+        added += 1;
+      });
+      return added;
+    }
+
+    document.querySelectorAll("[data-onboard-mode]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("[data-onboard-mode]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      const mode = b.dataset.onboardMode;
+      document.querySelectorAll(".demo-onboard-panel").forEach((p) => p.classList.add("hidden"));
+      $(`demo-mode-${mode}`).classList.remove("hidden");
+      $("demoBatchWorkspace").classList.toggle("hidden", mode === "yaml");
+    }));
+
+    $("bProv").addEventListener("change", fillBuilderDropdowns);
+    $("btnAddQueue").addEventListener("click", () => {
+      const svc = ($("bSvc").value || "").trim();
+      if (!svc) return;
+      const tpl = CATALOG_TPLS.find((x) => x.id === $("bTpl").value) || CATALOG_TPLS[0];
+      st.queue.push({
+        service: svc,
+        team: ($("bTeam").value || "platform-sre").trim(),
+        provider: tpl.prov,
+        template_id: tpl.id,
+        pack_id: $("bPack").value || tpl.pack,
+        datasource: ($("bDs").value || tpl.ds).trim(),
+        include_dashboard: $("bDash").checked,
+        include_alerts: $("bAlerts").checked,
+        source: "manual",
+      });
+      renderQueue(); previewBatch();
+      toast(`Added '${svc}' to PR Queue!`);
+    });
+    $("btnDlCsv").addEventListener("click", () => downloadText("ephor-resources-template.csv", SAMPLE_CSV, "text/csv"));
+    $("btnDlYaml").addEventListener("click", () => downloadText("ephor-resources-template.yaml", SAMPLE_YAML, "application/x-yaml"));
+    $("btnLoadSampleCsv").addEventListener("click", () => {
+      const n = parseSimpleCsv(SAMPLE_CSV, "csv:sample.csv");
+      renderQueue(); previewBatch();
+      $("demoImportMsg").innerHTML = `<span class="badge badge-ok">Imported ${n} resources from sample CSV into PR Queue!</span>`;
+      toast(`Imported ${n} resources!`);
+    });
+    $("btnParseFile").addEventListener("click", async () => {
+      const f = $("demoImportFile").files[0];
+      if (!f) { toast("Select a file first or click 'Load Sample CSV'."); return; }
+      const txt = await f.text();
+      let n = 0;
+      if (f.name.endsWith(".csv")) {
+        n = parseSimpleCsv(txt, `csv:${f.name}`);
+      } else {
+        const tfMatches = [...txt.matchAll(/resource\s+"([a-zA-Z0-9_]+)"\s+"([a-zA-Z0-9_-]+)"/g)];
+        tfMatches.forEach((m) => {
+          const prov = m[1].startsWith("aws_") ? "aws" : m[1].startsWith("azurerm_") ? "azure" : m[1].startsWith("google_") ? "gcp" : "prometheus";
+          const tpl = CATALOG_TPLS.find((x) => x.prov === prov) || CATALOG_TPLS[0];
+          st.queue.push({ service: m[2], team: "platform-sre", provider: prov, template_id: tpl.id, pack_id: tpl.pack, datasource: tpl.ds, include_dashboard: true, include_alerts: true, source: `tf:${f.name}` });
+          n += 1;
+        });
+      }
+      renderQueue(); previewBatch();
+      $("demoImportMsg").innerHTML = n ? `<span class="badge badge-ok">Parsed ${n} resource(s) from ${f.name}!</span>` : `<span class="badge badge-warn">No resources matched in ${f.name} — try Sample CSV.</span>`;
+    });
+    $("btnScanCloud").addEventListener("click", () => {
+      const p = $("discProv").value;
+      st.discovered = DISCOVERY_DATA.filter((d) => p === "all" || d.provider === p);
+      $("discBody").innerHTML = st.discovered.map((d, i) => `<tr>
+        <td><input type="checkbox" class="d-chk" data-i="${i}" checked /></td>
+        <td><span class="badge ${d.severity === "high" ? "badge-err" : "badge-warn"}">${d.provider.toUpperCase()}</span> <strong>${d.service}</strong><br/><span class="muted">${d.resource_type} (${d.region})</span></td>
+        <td><code>${d.team}</code></td>
+        <td><span class="badge badge-primary">Dash: ${d.template_id}</span> <span class="badge badge-ok">Pack: ${d.pack_id}</span></td>
+        <td class="muted">${d.reason}</td>
+      </tr>`).join("");
+      $("btnAdoptDisc").disabled = false;
+      $("discAll").checked = true;
+      toast(`Discovered ${st.discovered.length} cloud resource suggestion(s)!`);
+    });
+    $("discAll").addEventListener("change", (e) => document.querySelectorAll(".d-chk").forEach((c) => { c.checked = e.target.checked; }));
+    $("btnAdoptDisc").addEventListener("click", () => {
+      let added = 0;
+      document.querySelectorAll(".d-chk:checked").forEach((c) => {
+        const d = st.discovered[parseInt(c.dataset.i, 10)];
+        if (d) { st.queue.push({ ...d, include_dashboard: true, include_alerts: true, source: `discovery:${d.provider}` }); added += 1; }
+      });
+      renderQueue(); previewBatch();
+      toast(`Added ${added} discovered suggestion(s) to PR Queue!`);
+    });
+    $("btnClearQ").addEventListener("click", () => { st.queue = []; renderQueue(); $("batchPrMsg").classList.add("hidden"); $("batchOut").textContent = 'Add resources above and click "Preview Artifacts".'; });
+    $("btnPrevQ").addEventListener("click", previewBatch);
+    $("btnPrQ").addEventListener("click", () => {
+      if (!st.queue.length) { toast("Add at least 1 resource to PR Queue."); return; }
+      const n = 500 + Math.floor(Math.random() * 400);
+      $("batchPrMsg").textContent = `Batch PR #${n} opened — ${st.queue.length} resources`;
+      $("batchPrMsg").classList.remove("hidden");
+      st.logs.unshift({ ts: new Date().toISOString().slice(0, 19), actor: st.role, action: "onboarding.batch_pr_opened", res: `PR#${n} (${st.queue.length} resources)` });
+      renderLogs(); previewBatch();
+      toast(`Batch PR #${n} opened for ${st.queue.length} resource(s)!`);
+    });
+
     EphorSite.initChrome();
+    fillBuilderDropdowns(); renderQueue(); previewBatch();
     syncRole(); renderService(); renderPack(); renderIncidents(); renderFindings(); renderLogs();
   </script>
 </body>

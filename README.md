@@ -47,6 +47,8 @@ ephor apply service.yaml --instance production --out ./rendered
 
 ## Documentation & Packaging
 
+- **Production Installation Guide (`DEMO_MODE=false`):** [docs/INSTALL.md](docs/INSTALL.md)
+- **UI/UX Design System & Guidelines:** [docs/UI_UX_GUIDELINES.md](docs/UI_UX_GUIDELINES.md)
 - **Networking, Firewall Matrix & Sizing:** [docs/NETWORKING.md](docs/NETWORKING.md)
 - **Versioning & Release Policy:** [docs/VERSIONING.md](docs/VERSIONING.md) | [CHANGELOG.md](CHANGELOG.md)
 - **Contributing & Custom Adapters:** [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -58,3 +60,10 @@ ephor apply service.yaml --instance production --out ./rendered
 - `test` — Active development & integration testing
 - `staging` — Pre-production validation
 - `main` — Production / stable releases
+
+## Contributors & Credits
+
+- **[@sangbrl](https://github.com/sangbrl)** — Creator & Maintainer.
+- **[@Ericode11](https://github.com/Ericode11)** — Co-Creator & Founding Idea Contributor: conceived the initial idea of an interface capable of triggering alert creation via the Grafana API (the spark that evolved into Ephor) and actively validates platform features and workflows.
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list.

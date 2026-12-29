@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ephor — Complete Configuration &amp; Production Docs (EN / PT-BR)</title>
+  <meta name="description" content="Step-by-step configuration guide for Ephor: ephor.conf, multi-IdP SSO/OIDC (Entra ID, Google, Okta, Keycloak, GitHub, GitLab, OIDC), Grafana webhooks, GitOps, Cloud Audit, and Security." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2'%3E%3Cpath d='M12 2L3 7v10l9 5 9-5V7l-9-5z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpath d='M21 7l-9 5-9-5'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/style.css?v=4" />
+  <style>
+    .docs-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 22px; align-items: start; }
+    @media (max-width: 920px) { .docs-layout { grid-template-columns: 1fr; } .docs-sidebar { position: static !important; } }
+    .docs-sidebar { position: sticky; top: 76px; }
+    .toc-link {
+      display: block; padding: 7px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+      color: var(--fg-muted); text-decoration: none; transition: background .16s var(--ease), color .16s;
+    }
+    .toc-link:hover { background: var(--surface-alt); color: var(--fg); text-decoration: none; }
+    .doc-section { scroll-margin-top: 80px; margin-bottom: 20px; }
+    .code-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin: 12px 0 6px;
+    }
+    .callout {
+      padding: 12px 15px; border-radius: 10px; border: 1px solid var(--border-strong);
+      background: var(--surface-alt); font-size: 12.5px; margin: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./index.html">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--primary)">
+        <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 22V12"/><path d="M21 7l-9 5-9-5"/>
+      </svg>
+      <span>Ephor</span>
+      <span class="badge badge-primary">Docs</span>
+    </a>
+    <nav class="nav-links">
+      <a class="nav-link" href="./index.html" data-en="Overview" data-pt="Visão Geral">Overview</a>
+      <a class="nav-link active" href="./docs.html" data-en="Configuration Docs" data-pt="Documentação">Configuration Docs</a>
+      <a class="nav-link" href="./tour.html" data-en="Deep Architecture Tour" data-pt="Tour da Arquitetura">Deep Architecture Tour</a>
+      <a class="nav-link" href="./demo.html" data-en="Live UI Demo" data-pt="Demo da UI">Live UI Demo</a>
+      <a class="nav-link" href="./grafana-preview.html" data-en="Grafana Templates" data-pt="Templates Grafana">Grafana Templates</a>
+    </nav>
+    <div class="controls">
+      <button id="langToggle" class="btn btn-sm">PT-BR</button>
+      <button id="themeToggle" class="btn btn-sm">Light</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" style="padding:30px 28px; margin-bottom:22px;">
+      <span class="badge badge-primary" data-en="Production Setup &amp; Configuration Reference" data-pt="Guia Completo de Configuração &amp; Produção">Production Setup &amp; Configuration Reference</span>
+      <h1 data-en="Configure Everything in Ephor — Step by Step" data-pt="Configure Tudo no Ephor — Passo a Passo">Configure Everything in Ephor &mdash; Step by Step</h1>
+      <p style="margin-bottom:0;" data-en="A meticulous reference covering unified ephor.conf, multi-instance Grafana setup, provider-agnostic SSO/OIDC (Entra ID, Google, Okta, Keycloak, GitHub, GitLab, Generic OIDC), HMAC webhooks, GitOps PRs, Cloud Audit, and security hardening." data-pt="Referência minuciosa cobrindo o arquivo unificado ephor.conf, multi-instância Grafana, SSO/OIDC agnóstico (Entra ID, Google, Okta, Keycloak, GitHub, GitLab, OIDC genérico), webhooks HMAC, GitOps, auditoria Cloud e hardening de segurança.">A meticulous reference covering unified <code>ephor.conf</code>, multi-instance Grafana setup, provider-agnostic SSO/OIDC (Entra ID, Google, Okta, Keycloak, GitHub, GitLab, Generic OIDC), HMAC webhooks, GitOps PRs, Cloud Audit, and security hardening.</p>
+    </section>
+
+    <div class="docs-layout">
+      <!-- Sticky Sidebar TOC -->
+      <aside class="docs-sidebar card" style="padding:14px;">
+        <div class="muted" style="font-weight:600; text-transform:uppercase; font-size:11px; letter-spacing:0.06em; padding:4px 10px 8px;" data-en="Sections" data-pt="Seções">Sections</div>
+        <a class="toc-link" href="#sec-install" data-en="1. Installation Methods" data-pt="1. Métodos de Instalação">1. Installation Methods</a>
+        <a class="toc-link" href="#sec-conf" data-en="2. Unified ephor.conf" data-pt="2. Arquivo Unificado ephor.conf">2. Unified ephor.conf</a>
+        <a class="toc-link" href="#sec-instances" data-en="3. Multi-Instance (instances.yaml)" data-pt="3. Multi-Instância (instances.yaml)">3. Multi-Instance (instances.yaml)</a>
+        <a class="toc-link" href="#sec-sso" data-en="4. SSO / OIDC (Any IdP)" data-pt="4. SSO / OIDC (Qualquer IdP)">4. SSO / OIDC (Any IdP)</a>
+        <a class="toc-link" href="#sec-grafana" data-en="5. Grafana API &amp; Webhooks" data-pt="5. API do Grafana &amp; Webhooks">5. Grafana API &amp; Webhooks</a>
+        <a class="toc-link" href="#sec-providers" data-en="6. Pluggable Providers" data-pt="6. Provedores Plugáveis">6. Pluggable Providers</a>
+        <a class="toc-link" href="#sec-security" data-en="7. Security, RBAC &amp; Ops" data-pt="7. Segurança, RBAC &amp; Operação">7. Security, RBAC &amp; Ops</a>
+      </aside>
+
+      <!-- Main Documentation Column -->
+      <div>
+        <!-- 1. INSTALLATION -->
+        <section id="sec-install" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="1. Installation Methods (Production DEMO_MODE=false)" data-pt="1. Métodos de Instalação (Produção DEMO_MODE=false)">1. Installation Methods (Production <code>DEMO_MODE=false</code>)</h2>
+          <p class="muted" style="margin:0 0 12px;" data-en="Ephor is fail-closed by default (DEMO_MODE=false, Swagger UI disabled, rate limiting active, ~350 MB RAM total). Choose your deployment model:" data-pt="O Ephor é fail-closed por padrão (DEMO_MODE=false, Swagger desabilitado, rate limit ativo, ~350 MB RAM). Escolha seu modelo de deploy:">Ephor is fail-closed by default (<code>DEMO_MODE=false</code>, Swagger UI disabled, rate limiting active, ~350 MB RAM total). Choose your deployment model:</p>
+
+          <div class="subtabs-bar" id="installTabs">
+            <button class="tab-pill active" data-inst-tab="docker">Docker</button>
+            <button class="tab-pill" data-inst-tab="linux">Linux (.deb / .rpm)</button>
+            <button class="tab-pill" data-inst-tab="k8s">Kubernetes (Helm)</button>
+            <button class="tab-pill" data-inst-tab="pip">Python / CLI</button>
+          </div>
+
+          <div id="inst-docker" class="inst-panel">
+            <div class="code-head">
+              <span class="muted">Docker with mounted <code>ephor.conf</code> &amp; <code>instances.yaml</code></span>
+              <button class="btn btn-sm copy-btn" data-copy="codeDocker" data-en="Copy" data-pt="Copiar">Copy</button>
+            </div>
+            <pre id="codeDocker" class="code-block">cp ephor.conf.example ephor.conf && chmod 600 ephor.conf
+cp instances.example.yaml instances.yaml
+
+docker build -t ephor:local .
+docker run -d --name ephor \
+  -p 127.0.0.1:8000:8000 \
+  -v $(pwd)/ephor.conf:/etc/ephor/ephor.conf:ro \
+  -v $(pwd)/instances.yaml:/etc/ephor/instances.yaml:ro \
+  ephor:local</pre>
+          </div>
+
+          <div id="inst-linux" class="inst-panel hidden">
+            <div class="code-head">
+              <span class="muted">Ubuntu/Debian (.deb) or RHEL/Rocky (.rpm) + systemd + Nginx</span>
+              <button class="btn btn-sm copy-btn" data-copy="codeLinux" data-en="Copy" data-pt="Copiar">Copy</button>
+            </div>
+            <pre id="codeLinux" class="code-block"># Ubuntu / Debian
+sudo dpkg -i ephor_&lt;version&gt;_amd64.deb
+
+# RHEL / Rocky / AlmaLinux
+sudo rpm -ivh ephor_&lt;version&gt;_amd64.rpm
+
+# Configure unified ephor.conf (0600) and instances.yaml
+sudo nano /etc/ephor/ephor.conf
+sudo nano /etc/ephor/instances.yaml
+
+# Enable services + daily PostgreSQL backup timer
+sudo systemctl enable --now ephor oauth2-proxy ephor-pg-backup.timer</pre>
+          </div>
+
+          <div id="inst-k8s" class="inst-panel hidden">
+            <div class="code-head">
+              <span class="muted">Kubernetes Helm Chart (IRSA / Workload Identity ready)</span>
+              <button class="btn btn-sm copy-btn" data-copy="codeK8s" data-en="Copy" data-pt="Copiar">Copy</button>
+            </div>
+            <pre id="codeK8s" class="code-block">helm upgrade --install ephor ./charts/ephor \
+  --namespace observability --create-namespace \
+  --set env.DEMO_MODE="false" \
+  --set env.EPHOR_BOOTSTRAP_ADMINS="sre-admin@company.com" \
+  --set existingSecret="ephor-secrets"</pre>
+          </div>
+
+          <div id="inst-pip" class="inst-panel hidden">
+            <div class="code-head">
+              <span class="muted">Python 3.12 virtualenv + optional AWS SDK extra</span>
+              <button class="btn btn-sm copy-btn" data-copy="codePip" data-en="Copy" data-pt="Copiar">Copy</button>
+            </div>
+            <pre id="codePip" class="code-block">git clone https://github.com/sangbrl/ephor.git && cd ephor
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .          # Core + GitHub/GitLab/AzDO/Bitbucket + Azure/GCP/Prometheus + Vault
+pip install -e ".[aws]"   # Optional: adds boto3 for live AWS Tagging, CloudWatch &amp; Secrets Manager
+
+cp ephor.conf.example ephor.conf
+uvicorn backend.app:app --host 127.0.0.1 --port 8000 --workers 2</pre>
+          </div>
+        </section>
+
+        <!-- 2. UNIFIED EPHOR.CONF -->
+        <section id="sec-conf" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="2. Unified Configuration File (ephor.conf)" data-pt="2. Arquivo de Configuração Unificado (ephor.conf)">2. Unified Configuration File (<code>ephor.conf</code>)</h2>
+          <p class="muted" style="margin:0 0 10px;" data-en="Ephor automatically loads configuration from EPHOR_CONFIG_FILE, ./ephor.conf, or /etc/ephor/ephor.conf. Precedence: OS Environment Variables > ephor.conf > fail-safe defaults." data-pt="O Ephor carrega automaticamente de EPHOR_CONFIG_FILE, ./ephor.conf ou /etc/ephor/ephor.conf. Precedência: Variáveis de Ambiente do SO > ephor.conf > defaults fail-safe.">Ephor automatically loads configuration from <code>EPHOR_CONFIG_FILE</code>, <code>./ephor.conf</code>, or <code>/etc/ephor/ephor.conf</code>. Precedence: <strong>OS Environment Variables &gt; ephor.conf &gt; fail-safe defaults</strong>.</p>
+
+          <div class="code-head">
+            <span class="muted"><code>ephor.conf</code> (copy from <code>ephor.conf.example</code>, <code>chmod 600</code>)</span>
+            <button class="btn btn-sm copy-btn" data-copy="codeConf" data-en="Copy" data-pt="Copiar">Copy</button>
+          </div>
+          <pre id="codeConf" class="code-block">[core]
+DEMO_MODE=false
+DATABASE_URL=postgresql://ephor:STRONG_PASSWORD@127.0.0.1:5432/ephor
+EPHOR_INSTANCES_FILE=/etc/ephor/instances.yaml
+EPHOR_BOOTSTRAP_ADMINS=sre-admin@company.com
+EPHOR_WEBHOOK_SECRET=&lt;openssl rand -hex 32&gt;
+EPHOR_COOLDOWN_SECONDS=300
+EPHOR_ENABLE_DOCS=false
+EPHOR_RATE_LIMIT_API_PER_MIN=120
+EPHOR_RATE_LIMIT_WEBHOOK_PER_MIN=30
+
+[grafana]
+GRAFANA_API_TOKEN=glsa_READONLY_SERVICE_ACCOUNT_TOKEN
+
+[git]
+EPHOR_GIT_PROVIDER=github
+GITHUB_TOKEN=ghp_REPO_SCOPED_TOKEN
+
+[notifications]
+EPHOR_NOTIFY_PROVIDER=slack
+
+[ticketing]
+EPHOR_TICKETING_PROVIDER=github_issues
+GITHUB_REPO=my-org/observability-incidents
+
+[secrets]
+EPHOR_SECRET_PROVIDER=env
+
+[ai]
+EPHOR_AI_PROVIDER=disabled</pre>
+        </section>
+
+        <!-- 3. MULTI-INSTANCE -->
+        <section id="sec-instances" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="3. Multi-Instance Grafana Catalog (instances.yaml)" data-pt="3. Catálogo Multi-Instância do Grafana (instances.yaml)">3. Multi-Instance Grafana Catalog (<code>instances.yaml</code>)</h2>
+          <p class="muted" style="margin:0 0 10px;" data-en="Connect multiple Grafana instances (Production, Staging, Shared Infra) with distinct branding, Git repositories, and environment rules. Non-production instances automatically set isPaused: true on rendered alert rules." data-pt="Conecte múltiplas instâncias Grafana (Produção, Staging, Infra) com branding, repositórios Git e regras próprias. Ambientes não-produção aplicam isPaused: true automaticamente nos alertas.">Connect multiple Grafana instances (Production, Staging, Shared Infra) with distinct branding, Git repositories, and environment rules. Non-production instances automatically set <code>isPaused: true</code> on rendered alert rules.</p>
+          <div class="code-head">
+            <span class="muted"><code>/etc/ephor/instances.yaml</code></span>
+            <button class="btn btn-sm copy-btn" data-copy="codeInst" data-en="Copy" data-pt="Copiar">Copy</button>
+          </div>
+          <pre id="codeInst" class="code-block">instances:
+  - id: production
+    name: "Production Grafana"
+    environment: production
+    url: "https://grafana.company.com"
+    api_token_env: "GRAFANA_API_TOKEN"
+    git_repo: "my-org/observability-prod"
+    git_branch: "main"
+    branding:
+      primary_color: "#2563eb"
+      badge: "PROD"
+    required_tags: ["team", "env", "managed-by:ephor"]
+
+  - id: staging
+    name: "Staging Grafana"
+    environment: staging
+    url: "https://grafana-stg.company.com"
+    api_token_env: "GRAFANA_STAGING_TOKEN"
+    git_repo: "my-org/observability-staging"
+    git_branch: "main"
+    branding:
+      primary_color: "#d97706"
+      badge: "STAGING"</pre>
+        </section>
+
+        <!-- 4. SSO / OIDC (PROVIDER-AGNOSTIC) -->
+        <section id="sec-sso" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="4. SSO &amp; OIDC Authentication (Any Identity Provider)" data-pt="4. Autenticação SSO &amp; OIDC (Qualquer Identity Provider)">4. SSO &amp; OIDC Authentication (Any Identity Provider)</h2>
+          <p class="muted" style="margin:0 0 12px;" data-en="Ephor delegates login &amp; MFA to oauth2-proxy behind Nginx (Anti-Spoofing strips client-supplied X-Forwarded-* headers). Pick your Identity Provider below to get the exact [sso] configuration block for ephor.conf:" data-pt="O Ephor delega login e MFA ao oauth2-proxy atrás do Nginx (Anti-Spoofing limpa headers X-Forwarded-* enviados pelo cliente). Selecione seu provedor de identidade abaixo para ver o bloco exato de [sso] para o ephor.conf:">Ephor delegates login &amp; MFA to <code>oauth2-proxy</code> behind Nginx (Anti-Spoofing strips client-supplied <code>X-Forwarded-*</code> headers). Pick your Identity Provider below to get the exact <code>[sso]</code> configuration block:</p>
+
+          <div class="subtabs-bar" id="ssoTabs">
+            <button class="tab-pill active" data-sso="entra">Microsoft Entra ID</button>
+            <button class="tab-pill" data-sso="google">Google Workspace</button>
+            <button class="tab-pill" data-sso="okta">Okta</button>
+            <button class="tab-pill" data-sso="keycloak">Keycloak</button>
+            <button class="tab-pill" data-sso="github">GitHub</button>
+            <button class="tab-pill" data-sso="gitlab">GitLab</button>
+            <button class="tab-pill" data-sso="generic">Generic OIDC (Auth0 / Authentik / Cognito)</button>
+          </div>
+
+          <div class="code-head">
+            <span id="ssoTitle" class="muted">Microsoft Entra ID (OIDC v2.0) — Redirect URI: <code>https://ephor.company.com/oauth2/callback</code></span>
+            <button class="btn btn-sm copy-btn" data-copy="ssoCode" data-en="Copy" data-pt="Copiar">Copy</button>
+          </div>
+          <pre id="ssoCode" class="code-block"></pre>
+
+          <div class="callout">
+            <strong data-en="OIDC Team Sync:" data-pt="Sincronização de Times via OIDC:">OIDC Team Sync:</strong>
+            <span data-en="Register your IdP group name in Tab 5 (Access &amp; RBAC -> Teams -> idp_group). Whenever a user logs in, Ephor reads X-Forwarded-Groups and automatically assigns them to their matching teams." data-pt="Cadastre o nome do grupo do seu IdP na Aba 5 (Access &amp; RBAC -> Teams -> idp_group). A cada login, o Ephor lê X-Forwarded-Groups e vincula o usuário automaticamente aos times correspondentes.">Register your IdP group name in Tab 5 (<code>Access &amp; RBAC → Teams → idp_group</code>). Whenever a user logs in, Ephor reads <code>X-Forwarded-Groups</code> and automatically assigns them to their matching teams.</span>
+          </div>
+        </section>
+
+        <!-- 5. GRAFANA LIVE API & WEBHOOKS -->
+        <section id="sec-grafana" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="5. Grafana Read-Only API &amp; HMAC Webhooks" data-pt="5. API Read-Only do Grafana &amp; Webhooks HMAC">5. Grafana Read-Only API &amp; HMAC Webhooks</h2>
+          <ol style="margin:0 0 12px; padding-left:20px; color:var(--fg-secondary); line-height:1.75;">
+            <li data-en="In Grafana, create a Service Account with Viewer (read-only) role and generate a token (glsa_...). Put it in GRAFANA_API_TOKEN inside ephor.conf." data-pt="No Grafana, crie uma Service Account com papel Viewer (somente leitura) e gere um token (glsa_...). Coloque em GRAFANA_API_TOKEN no ephor.conf.">In Grafana, create a <strong>Service Account</strong> with <code>Viewer</code> (read-only) role and generate a token (<code>glsa_...</code>). Put it in <code>GRAFANA_API_TOKEN</code> inside <code>ephor.conf</code>.</li>
+            <li data-en="In Grafana Alerting -> Contact Points, add a Webhook pointing to https://ephor.company.com/api/webhooks/grafana/production." data-pt="Em Grafana Alerting -> Contact Points, adicione um Webhook apontando para https://ephor.company.com/api/webhooks/grafana/production.">In Grafana <strong>Alerting → Contact Points</strong>, add a Webhook pointing to <code>https://ephor.company.com/api/webhooks/grafana/production</code>.</li>
+            <li data-en="Configure the custom HTTP header X-Ephor-Webhook-Token (or HMAC-SHA256 X-Ephor-Signature: sha256=<hex>) matching EPHOR_WEBHOOK_SECRET. Ephor validates using hmac.compare_digest() fail-closed and replies HTTP 202 immediately." data-pt="Configure o header HTTP X-Ephor-Webhook-Token (ou HMAC-SHA256 X-Ephor-Signature: sha256=<hex>) igual ao EPHOR_WEBHOOK_SECRET. O Ephor valida em tempo constante (fail-closed) e responde HTTP 202 imediatamente.">Configure the custom HTTP header <code>X-Ephor-Webhook-Token</code> (or HMAC-SHA256 <code>X-Ephor-Signature: sha256=&lt;hex&gt;</code>) matching <code>EPHOR_WEBHOOK_SECRET</code>. Ephor validates fail-closed and replies <code>HTTP 202</code> immediately.</li>
+          </ol>
+        </section>
+
+        <!-- 6. PLUGGABLE PROVIDERS MATRIX -->
+        <section id="sec-providers" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="6. All 6 Pluggable Provider Contracts" data-pt="6. Matriz dos 6 Contratos de Provedores">6. All 6 Pluggable Provider Contracts</h2>
+          <p class="muted" style="margin:0 0 12px;" data-en="Every external integration is configured via ephor.conf and uses live REST APIs when DEMO_MODE=false:" data-pt="Cada integração externa é configurada via ephor.conf e usa APIs REST reais quando DEMO_MODE=false:">Every external integration is configured via <code>ephor.conf</code> and uses live REST APIs when <code>DEMO_MODE=false</code>:</p>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th data-en="Category" data-pt="Categoria">Category</th>
+                  <th data-en="Providers" data-pt="Provedores">Providers</th>
+                  <th data-en="Key Variables in ephor.conf" data-pt="Variáveis no ephor.conf">Key Variables in <code>ephor.conf</code></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>GitOps PRs</strong></td><td><span class="badge badge-primary">github</span> <span class="badge badge-neutral">gitlab</span> <span class="badge badge-neutral">azdo</span> <span class="badge badge-neutral">bitbucket</span></td><td><code>EPHOR_GIT_PROVIDER</code>, <code>GITHUB_TOKEN</code> / <code>GITLAB_TOKEN</code> / <code>AZDO_PAT</code> / <code>BITBUCKET_TOKEN</code></td></tr>
+                <tr><td><strong>Notifications</strong></td><td><span class="badge badge-primary">slack</span> <span class="badge badge-neutral">teams</span> <span class="badge badge-neutral">discord</span> <span class="badge badge-neutral">telegram</span></td><td>Per-team HTTPS URLs in <strong>Incident Center → Team Routes</strong> (masked at rest/API) + <code>TELEGRAM_BOT_TOKEN</code></td></tr>
+                <tr><td><strong>Ticketing</strong></td><td><span class="badge badge-primary">github_issues</span> <span class="badge badge-neutral">jira</span> <span class="badge badge-neutral">azdo_boards</span> <span class="badge badge-neutral">servicenow</span></td><td><code>EPHOR_TICKETING_PROVIDER</code>, <code>JIRA_URL</code>/<code>JIRA_API_TOKEN</code>, <code>SERVICENOW_URL</code>/<code>SERVICENOW_TOKEN</code></td></tr>
+                <tr><td><strong>Secrets</strong></td><td><span class="badge badge-primary">env</span> <span class="badge badge-neutral">vault</span> <span class="badge badge-neutral">aws_sm</span> <span class="badge badge-neutral">azure_kv</span> <span class="badge badge-neutral">gcp_sm</span></td><td><code>EPHOR_SECRET_PROVIDER</code>, <code>VAULT_ADDR</code>, <code>AZURE_KEYVAULT_URL</code>, <code>GOOGLE_CLOUD_PROJECT</code></td></tr>
+                <tr><td><strong>Cloud Audit</strong></td><td><span class="badge badge-primary">aws</span> <span class="badge badge-neutral">azure</span> <span class="badge badge-neutral">gcp</span> <span class="badge badge-neutral">prometheus</span></td><td><code>AWS_ROLE_ARN</code> (+ <code>pip install ".[aws]"</code>), <code>AZURE_SUBSCRIPTION_ID</code>, <code>GOOGLE_CLOUD_PROJECT</code>, <code>PROMETHEUS_URL</code></td></tr>
+                <tr><td><strong>AI Insights</strong></td><td><span class="badge badge-neutral">disabled</span> <span class="badge badge-ok">ollama</span> <span class="badge badge-neutral">openai</span> <span class="badge badge-neutral">gemini</span> <span class="badge badge-neutral">anthropic</span></td><td><code>EPHOR_AI_PROVIDER</code>, <code>EPHOR_AI_MODEL</code>, <code>OLLAMA_URL</code> / provider API key</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 7. SECURITY, RBAC & OPS -->
+        <section id="sec-security" class="card doc-section">
+          <h2 style="margin:0 0 6px; font-size:17px;" data-en="7. Security Hardening, RBAC &amp; Operations" data-pt="7. Hardening de Segurança, RBAC &amp; Operação">7. Security Hardening, RBAC &amp; Operations</h2>
+          <div class="grid grid-2">
+            <div>
+              <h3 style="margin:0 0 6px; font-size:14px;" data-en="Built-in Security Guardrails" data-pt="Proteções Nativas de Segurança">Built-in Security Guardrails</h3>
+              <ul class="muted" style="margin:0; padding-left:18px; line-height:1.8;">
+                <li data-en="Fail-closed defaults: DEMO_MODE=false and Swagger UI disabled." data-pt="Defaults fail-closed: DEMO_MODE=false e Swagger UI desabilitado.">Fail-closed defaults: <code>DEMO_MODE=false</code> and Swagger UI disabled.</li>
+                <li data-en="3-layer RBAC isolation: Editors can only open PRs, edit routes, or open tickets for teams they own." data-pt="Isolamento RBAC 3 camadas: Editors só abrem PRs, editam rotas ou abrem tickets dos seus próprios times.">3-layer RBAC isolation: Editors can only act on teams they own.</li>
+                <li data-en="Secret URL masking (***REDACTED***) on GET/PUT /api/routes + Anti-SSRF blocking private/IMDS IPs." data-pt="Mascaramento de webhooks (***REDACTED***) em /api/routes + Anti-SSRF bloqueando IPs privados/IMDS.">Secret URL masking (<code>***REDACTED***</code>) on <code>/api/routes</code> + Anti-SSRF.</li>
+                <li data-en="In-app sliding-window rate limiter + CSP / X-Frame-Options / nosniff headers + correlation-ID 500 masking." data-pt="Rate limiter in-app + headers CSP / X-Frame-Options / nosniff + mascaramento de erros 500 com ID.">In-app rate limiter + CSP/security headers + correlation-ID 500 masking.</li>
+              </ul>
+            </div>
+            <div>
+              <h3 style="margin:0 0 6px; font-size:14px;" data-en="Observability &amp; Operations" data-pt="Observabilidade &amp; Operação">Observability &amp; Operations</h3>
+              <ul class="muted" style="margin:0; padding-left:18px; line-height:1.8;">
+                <li><code>GET /health</code> — Live PostgreSQL probe for Load Balancers / Kubernetes probes.</li>
+                <li><code>GET /metrics</code> — Prometheus metrics including <code>ephor_auth_failures_total</code>, <code>ephor_rbac_denials_total</code>, <code>ephor_rate_limited_total</code>, and <code>ephor_audit_score</code>.</li>
+                <li><strong>Daily Backup:</strong> <code>ephor-pg-backup.timer</code> runs encrypted PostgreSQL dumps automatically on Linux VMs.</li>
+                <li><strong>Nginx Anti-Spoofing:</strong> Always deploy behind <code>packaging/nginx/ephor.conf</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>Ephor &mdash; Apache 2.0 Open Source &bull; <a href="https://github.com/sangbrl/ephor" target="_blank" rel="noopener">github.com/sangbrl/ephor</a></span>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./assets/site.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const SSO_SNIPPETS = {
+      entra: {
+        title: "Microsoft Entra ID (OIDC v2.0) — Redirect URI: https://ephor.company.com/oauth2/callback",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=oidc
+OAUTH2_PROXY_OIDC_ISSUER_URL=https://login.microsoftonline.com/<TENANT_ID>/v2.0
+OAUTH2_PROXY_CLIENT_ID=<AZURE_APP_CLIENT_ID>
+OAUTH2_PROXY_CLIENT_SECRET=<AZURE_APP_CLIENT_SECRET>
+OAUTH2_PROXY_OIDC_GROUPS_CLAIM=groups
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      },
+      google: {
+        title: "Google Workspace / Cloud Identity — Redirect URI: https://ephor.company.com/oauth2/callback",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=google
+OAUTH2_PROXY_CLIENT_ID=<GOOGLE_CLIENT_ID>.apps.googleusercontent.com
+OAUTH2_PROXY_CLIENT_SECRET=<GOOGLE_CLIENT_SECRET>
+OAUTH2_PROXY_EMAIL_DOMAINS=company.com
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      },
+      okta: {
+        title: "Okta (OIDC) — Redirect URI: https://ephor.company.com/oauth2/callback",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=oidc
+OAUTH2_PROXY_OIDC_ISSUER_URL=https://<YOUR_DOMAIN>.okta.com/oauth2/default
+OAUTH2_PROXY_CLIENT_ID=<OKTA_CLIENT_ID>
+OAUTH2_PROXY_CLIENT_SECRET=<OKTA_CLIENT_SECRET>
+OAUTH2_PROXY_OIDC_GROUPS_CLAIM=groups
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      },
+      keycloak: {
+        title: "Keycloak (keycloak-oidc) — Redirect URI: https://ephor.company.com/oauth2/callback",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=keycloak-oidc
+OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.company.com/realms/<REALM>
+OAUTH2_PROXY_CLIENT_ID=ephor
+OAUTH2_PROXY_CLIENT_SECRET=<KEYCLOAK_CLIENT_SECRET>
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      },
+      github: {
+        title: "GitHub / GitHub Enterprise — Callback URL: https://ephor.company.com/oauth2/callback",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=github
+OAUTH2_PROXY_CLIENT_ID=<GITHUB_OAUTH_CLIENT_ID>
+OAUTH2_PROXY_CLIENT_SECRET=<GITHUB_OAUTH_CLIENT_SECRET>
+OAUTH2_PROXY_GITHUB_ORG=<YOUR_GITHUB_ORG>
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      },
+      gitlab: {
+        title: "GitLab (SaaS or Self-Managed) — Callback URL: https://ephor.company.com/oauth2/callback",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=gitlab
+OAUTH2_PROXY_CLIENT_ID=<GITLAB_APP_ID>
+OAUTH2_PROXY_CLIENT_SECRET=<GITLAB_APP_SECRET>
+OAUTH2_PROXY_GITLAB_GROUP=<YOUR_GITLAB_GROUP>
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      },
+      generic: {
+        title: "Generic OIDC 1.0 (Auth0, Authentik, AWS Cognito, JumpCloud)",
+        code: `[sso]
+OAUTH2_PROXY_PROVIDER=oidc
+OAUTH2_PROXY_OIDC_ISSUER_URL=https://idp.company.com/
+OAUTH2_PROXY_CLIENT_ID=<OIDC_CLIENT_ID>
+OAUTH2_PROXY_CLIENT_SECRET=<OIDC_CLIENT_SECRET>
+OAUTH2_PROXY_OIDC_GROUPS_CLAIM=groups
+OAUTH2_PROXY_REDIRECT_URL=https://ephor.company.com/oauth2/callback
+OAUTH2_PROXY_COOKIE_SECRET=<32_BYTE_BASE64_SECRET>
+OAUTH2_PROXY_COOKIE_SECURE=true`
+      }
+    };
+
+    function renderSso(key) {
+      const item = SSO_SNIPPETS[key] || SSO_SNIPPETS.entra;
+      $("ssoTitle").textContent = item.title;
+      $("ssoCode").textContent = item.code;
+    }
+
+    document.querySelectorAll("[data-inst-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-inst-tab]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".inst-panel").forEach((p) => p.classList.add("hidden"));
+        $(`inst-${btn.dataset.instTab}`).classList.remove("hidden");
+      });
+    });
+
+    document.querySelectorAll("[data-sso]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-sso]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderSso(btn.dataset.sso);
+      });
+    });
+
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const text = $(btn.dataset.copy)?.textContent || "";
+        try { await navigator.clipboard.writeText(text); } catch (_) {}
+        $("toast").textContent = "Copied to clipboard!";
+        $("toast").classList.remove("hidden");
+        clearTimeout(window._ct);
+        window._ct = setTimeout(() => $("toast").classList.add("hidden"), 2200);
+      });
+    });
+
+    EphorSite.initChrome();
+    renderSso("entra");
+  </script>
+</body>
+</html>
