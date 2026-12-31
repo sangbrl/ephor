@@ -5,7 +5,7 @@ COPY frontend/ ./
 # Keep precompiled offline app.min.css; optionally run Tailwind build if node_modules provided
 
 # Stage 2: Runtime (Python 3.12-slim, non-root user ephor)
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
